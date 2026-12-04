@@ -266,7 +266,7 @@ exports.notifyPrivatePlaylistShare = onDocumentCreated({
   const extraCount = songs.length - 1;
   const addition = extraCount ? ` and ${extraCount} more ${extraCount === 1 ? "song" : "songs"}` : "";
   const title = cleanText(playlist.get("name"), 60) || SITE_TITLE;
-  const body = `${cleanText(senderName, 40)} added “${songTitle}”${addition}. Tap to listen.`;
+  const body = `${cleanText(senderName, 40)} added “${songTitle}”${addition}.`;
   const eventKey = digest(event.id);
   const members = await playlistRef.collection("members").get();
   const recipients = members.docs.filter((member) => member.id !== senderUid &&

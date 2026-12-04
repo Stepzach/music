@@ -1148,8 +1148,17 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .text-action:hover { color: var(--ink); }
 .text-action.compact { font-size: 13px; }
 
-.auth-switch { margin: 16px auto 0; }
-.auth-card .text-action { display: block; margin: 16px auto 0; }
+.auth-switch {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 20px;
+  font-size: 16px;
+}
+
+.auth-switch:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
 
 .account-control,
 .playlist-topbar {
@@ -1854,6 +1863,14 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .confirmation-actions .share-button {
   width: 100%;
   min-height: 45px;
+}
+
+#push-invitation .confirmation-actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#push-invitation-dismiss:has(+ [hidden]) {
+  grid-column: 1 / -1;
 }
 
 .settings-form,

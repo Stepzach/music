@@ -2,8 +2,13 @@ import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./fir
 
 const button = document.querySelector("#playlist-push-button");
 const status = document.querySelector("#playlist-push-status");
+const invitation = document.querySelector("#push-invitation");
+const invitationCopy = document.querySelector("#push-invitation-copy");
+const invitationEnable = document.querySelector("#push-invitation-enable");
+const invitationDismiss = document.querySelector("#push-invitation-dismiss");
 const scope = new URL("./", import.meta.url).href;
 const ownerUrl = new URL(".push-owner", scope).href;
+const invitationUrl = new URL(".push-invitation-seen", scope).href;
 const cacheName = "resonance-push-device-v1";
 let device = null;
 let transition = Promise.resolve();
@@ -198,10 +203,36 @@ export function refreshPlaylistNotifications() {
   if (device?.uid) return run(device, () => prepare(device));
 }
 
+export async function offerInstalledPlaylistNotifications(uid) {
+  const session = device;
+  if (!session?.uid || session.uid !== uid || !isCurrent(session) || session.invitationChecked) return;
+  // A browser tab can enter fullscreen. Only the installed app gets this invitation.
+  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches
+    || matchMedia("(display-mode: window-controls-overlay)").matches;
+  if (!installed || unavailableMessage() || Notification.permission !== "default") return;
+  session.invitationChecked = true;
+  try {
+    const cache = await caches.open(cacheName);
+    if (await cache.match(invitationUrl)) return;
+    if (!isCurrent(session)) return;
+    await refreshPlaylistNotifications();
+    const canShow = () => isCurrent(session) && session.action === "enable" &&
+      Notification.permission === "default" && !document.hidden && !document.querySelector("dialog[open]");
+    if (!canShow()) return;
+    // Persist before presenting so dismissing, pressing Escape, or closing the
+    // app immediately never causes another invitation on the next launch.
+    await cache.put(invitationUrl, new Response("seen"));
+    if (canShow()) invitation.showModal();
+  } catch {
+    // If the installation can't retain a decision, the Profile control remains available.
+  }
+}
+
 export function setPlaylistNotificationAccount(user) {
   const uid = user?.uid || null;
   if (device?.uid === uid) return;
   const previous = device;
+  if (invitation.open) invitation.close();
   const session = { uid };
   device = session;
   display(session, "", "");
@@ -233,22 +264,10 @@ export async function clearPlaylistNotificationsOnSignOut() {
   }
 }
 
-button.addEventListener("click", () => {
-  const session = device;
-  if (!session || !isCurrent(session) || session.pending) return;
-  const action = session.action;
-  if (action === "retry") return void refreshPlaylistNotifications();
-  if (action === "disable") {
-    return void run(session, async () => {
-      display(session, "", "Turning off notifications…");
-      await forgetDevice(await getOwner(), await installedRegistration());
-      display(session, session.key ? "enable" : "retry", "Off for this device.");
-    });
-  }
-  if (action !== "enable") return;
+function enableNotifications(session) {
   // Start subscribe directly inside the tap. On iOS, awaiting worker readiness
   // or a request to Firebase first can lose the gesture needed for the prompt.
-  void run(session, async () => {
+  return run(session, async () => {
     const subscriptionRequest = session.registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: session.key,
@@ -259,4 +278,36 @@ button.addEventListener("click", () => {
     await saveSubscription(session, subscription, id);
     if (isCurrent(session)) display(session, "disable", onMessage);
   });
+}
+
+button.addEventListener("click", () => {
+  const session = device;
+  if (!session || !isCurrent(session) || session.pending) return;
+  const action = session.action;
+  if (action === "enable") return void enableNotifications(session);
+  if (action === "retry") return void refreshPlaylistNotifications();
+  if (action === "disable") {
+    void run(session, async () => {
+      display(session, "", "Turning off notifications…");
+      await forgetDevice(await getOwner(), await installedRegistration());
+      display(session, session.key ? "enable" : "retry", "Off for this device.");
+    });
+  }
+});
+
+invitationDismiss.addEventListener("click", () => invitation.close());
+invitationEnable.addEventListener("click", async () => {
+  const session = device;
+  if (!session || !isCurrent(session) || session.action !== "enable" || session.pending) return;
+  const enrollment = enableNotifications(session);
+  invitationEnable.hidden = true;
+  invitationDismiss.textContent = "Close";
+  invitationCopy.textContent = "Waiting for this device…";
+  await enrollment;
+  if (!invitation.open || !isCurrent(session)) return;
+  invitationCopy.textContent = session.action === "retry"
+    ? "Couldn’t finish notification setup. Open your profile to try again."
+    : status.textContent;
+  invitationDismiss.textContent = "Done";
+  invitationDismiss.focus();
 });

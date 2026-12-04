@@ -25,9 +25,10 @@ import {
 } from "./firebase.js?v=20261119-10";
 import {
   clearPlaylistNotificationsOnSignOut,
+  offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js";
+} from "./notifications.js?v=20261204-invitation";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -2434,6 +2435,7 @@ async function saveProfile(user, name) {
   startCommunityListener();
   await showResolvedDestination();
   finishInitialRouteLoad();
+  void offerInstalledPlaylistNotifications(user.uid);
 }
 
 async function activateUser(user) {
@@ -2483,6 +2485,7 @@ async function activateUser(user) {
     startCommunityListener();
     await showResolvedDestination();
     finishInitialRouteLoad();
+    void offerInstalledPlaylistNotifications(user.uid);
   } catch (error) {
     console.error(error);
     showAuth("profile");

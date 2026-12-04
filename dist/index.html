@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261124-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261204-1" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -79,6 +79,7 @@
         <section class="auth-card">
           <h2 id="auth-title">Welcome</h2>
           <p id="auth-subtitle" class="auth-subtitle">Make a space for the songs you share.</p>
+          <button id="auth-switch" class="quiet-button auth-switch" type="button" aria-controls="auth-form">Already have an account? Sign in</button>
 
           <form id="auth-form" class="form-stack">
             <label id="auth-name-row">
@@ -97,7 +98,6 @@
             <p id="auth-status" class="form-status" aria-live="polite"></p>
           </form>
 
-          <button id="auth-switch" class="text-action" type="button">Already have an account? Sign in</button>
         </section>
       </section>
 
@@ -324,6 +324,19 @@
       </section>
     </main>
 
+    <dialog id="push-invitation" class="popup-dialog confirmation-dialog" aria-labelledby="push-invitation-title" aria-describedby="push-invitation-copy">
+      <div class="popup-dialog-card">
+        <div class="popup-dialog-heading">
+          <h2 id="push-invitation-title">Enable notifications?</h2>
+        </div>
+        <p id="push-invitation-copy" class="confirmation-copy" aria-live="polite">Get an alert when someone adds a song to one of your private playlists.</p>
+        <div class="confirmation-actions">
+          <button id="push-invitation-dismiss" class="quiet-button" type="button">Not now</button>
+          <button id="push-invitation-enable" class="share-button" type="button">Enable notifications</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="account-dialog" class="popup-dialog account-dialog" aria-labelledby="account-dialog-title">
       <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
@@ -350,6 +363,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261204-push"></script>
+    <script type="module" src="./app.js?v=20261204-invitation"></script>
   </body>
 </html>
