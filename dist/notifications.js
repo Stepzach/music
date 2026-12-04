@@ -1,0 +1,262 @@
+import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261119-10";
+
+const button = document.querySelector("#playlist-push-button");
+const status = document.querySelector("#playlist-push-status");
+const scope = new URL("./", import.meta.url).href;
+const ownerUrl = new URL(".push-owner", scope).href;
+const cacheName = "resonance-push-device-v1";
+let device = null;
+let transition = Promise.resolve();
+
+function unavailableMessage() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches
+    || matchMedia("(display-mode: fullscreen)").matches;
+  if (ios && !installed) {
+    return "On iPhone or iPad, use Share → Add to Home Screen, then open Resonance from its icon.";
+  }
+  if (!window.isSecureContext || !("serviceWorker" in navigator) || !("Notification" in window)
+    || !("PushManager" in window) || !("caches" in window)) {
+    return "This browser doesn’t support playlist notifications. On iPhone or iPad, use iOS 16.4 or later.";
+  }
+  return "";
+}
+
+function display(session, action, message) {
+  if (session !== device) return;
+  session.action = action;
+  const labels = { enable: "Turn on notifications", disable: "Turn off notifications", retry: "Try again" };
+  button.hidden = !labels[action];
+  button.disabled = button.hidden;
+  button.textContent = labels[action] || "Turn on notifications";
+  status.textContent = message;
+}
+
+function withTimeout(operation, ms = 15000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Timed out waiting for playlist notifications.")), ms);
+  });
+  return Promise.race([operation, timeout]).finally(() => clearTimeout(timer));
+}
+
+function isCurrent(session) {
+  return device === session && session.uid === auth.currentUser?.uid;
+}
+
+async function getOwner() {
+  const cache = await caches.open(cacheName);
+  const response = await cache.match(ownerUrl);
+  return response ? response.json() : null;
+}
+
+async function installedRegistration() {
+  const registration = await navigator.serviceWorker.getRegistration(scope);
+  return registration?.scope === scope ? registration : null;
+}
+
+async function prepareWorker() {
+  const registration = await navigator.serviceWorker.register(new URL("service-worker.js", scope), { scope });
+  if (!registration.active) {
+    // serviceWorker.ready could belong to a different app on the same origin.
+    const worker = registration.installing || registration.waiting;
+    if (!worker) throw new Error("Push worker unavailable.");
+    await withTimeout(new Promise((resolve, reject) => {
+      const changed = () => {
+        if (worker.state !== "activated" && worker.state !== "redundant") return;
+        worker.removeEventListener("statechange", changed);
+        if (worker.state === "activated") resolve();
+        else reject(new Error("Push worker installation failed."));
+      };
+      worker.addEventListener("statechange", changed);
+      changed();
+    }));
+  }
+  if (!registration.pushManager) throw new Error("Push manager unavailable.");
+  return registration;
+}
+
+function subscriptionRef(uid, id) {
+  return doc(db, "profiles", uid, "pushSubscriptions", id);
+}
+
+async function forgetDevice(owner, registration) {
+  // Remove local authorization first, including while offline. The worker checks
+  // this before showing any names or song details from an already queued push.
+  const cache = await caches.open(cacheName);
+  await cache.delete(ownerUrl);
+  const subscription = await registration?.pushManager?.getSubscription();
+  const closeNotifications = registration?.getNotifications?.().then((messages) => {
+    messages.forEach((message) => message.close());
+  });
+  const canDeleteRecord = owner?.uid === auth.currentUser?.uid && Boolean(owner?.id);
+  const removeRecord = canDeleteRecord
+    ? withTimeout(deleteDoc(subscriptionRef(owner.uid, owner.id)), 4000)
+    : Promise.resolve();
+  const [revoked, removed] = await Promise.allSettled([
+    subscription ? withTimeout(subscription.unsubscribe()) : Promise.resolve(true),
+    removeRecord,
+    closeNotifications,
+  ]);
+  // A browser-revoked endpoint cannot receive pushes. If the app couldn't reach
+  // Firestore, the sender removes that expired endpoint on its next delivery.
+  if (revoked.status === "rejected" && (!canDeleteRecord || removed.status === "rejected")) {
+    throw revoked.reason;
+  }
+}
+
+async function loadKey() {
+  const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/11.4.0/firebase-functions.js");
+  const getKey = httpsCallable(getFunctions(auth.app, "us-central1"), "getPlaylistPushKey", { timeout: 12000 });
+  const { data } = await getKey();
+  const key = Uint8Array.from(atob(data.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  if (key.length !== 65 || key[0] !== 4) throw new Error("Invalid notification server key.");
+  return key;
+}
+
+async function subscriptionId(endpoint) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function saveSubscription(session, subscription, id) {
+  const { endpoint, keys } = subscription.toJSON();
+  if (!isCurrent(session)) return;
+  await withTimeout(setDoc(subscriptionRef(session.uid, id), {
+    endpoint, keys: { auth: keys.auth, p256dh: keys.p256dh }, updatedAt: serverTimestamp(),
+  }));
+  if (!isCurrent(session)) return;
+  const cache = await caches.open(cacheName);
+  await cache.put(ownerUrl, new Response(JSON.stringify({ uid: session.uid, id })));
+}
+
+const onMessage = "On for this device. You’ll get an alert when someone adds music to one of your private playlists.";
+
+function reportError(session) {
+  if (!isCurrent(session)) return;
+  if (Notification.permission === "denied") {
+    display(session, "", "Notifications are blocked. Allow them for Resonance in your device or browser settings, then reopen your profile.");
+  } else {
+    display(session, "retry", "Couldn’t finish notification setup. Check your connection and try again.");
+  }
+}
+
+async function prepare(session) {
+  const unavailable = unavailableMessage();
+  if (unavailable) return display(session, "", unavailable);
+  display(session, "", "Checking notifications on this device…");
+  await transition;
+  if (!isCurrent(session)) return;
+  const registration = await withTimeout(prepareWorker());
+  const [owner, subscription] = await Promise.all([getOwner(), registration.pushManager.getSubscription()]);
+  if (!isCurrent(session)) return;
+  if (Notification.permission === "denied") {
+    if (owner || subscription) await forgetDevice(owner, registration);
+    return reportError(session);
+  }
+
+  let key;
+  try {
+    key = await withTimeout(loadKey());
+  } catch {
+    const action = owner?.uid === session.uid && subscription ? "disable" : "retry";
+    display(session, action, "The notification server is unavailable. Try again later.");
+    return;
+  }
+  if (!isCurrent(session)) return;
+  session.key = key;
+  session.registration = registration;
+  const previousKey = subscription?.options?.applicationServerKey;
+  const sameKey = !previousKey || (previousKey.byteLength === key.length
+    && new Uint8Array(previousKey).every((byte, i) => byte === key[i]));
+
+  if (subscription && owner?.uid === session.uid && sameKey && Notification.permission === "granted") {
+    const id = await subscriptionId(subscription.endpoint);
+    const record = await withTimeout(getDoc(subscriptionRef(session.uid, id))).catch(() => null);
+    if (!isCurrent(session)) return;
+    if (!record || record.metadata.fromCache) {
+      display(session, "disable", "This device is registered, but Resonance couldn’t check its subscription with the server.");
+      return;
+    }
+    if (!record.exists() || owner.id !== id) await saveSubscription(session, subscription, id);
+    if (owner.id !== id) await withTimeout(deleteDoc(subscriptionRef(session.uid, owner.id)));
+    display(session, "disable", onMessage);
+    return;
+  }
+  if (owner || subscription) await forgetDevice(owner, registration);
+  display(session, "enable", "Get an alert on this device when someone adds a song to one of your private playlists.");
+}
+
+function run(session, operation) {
+  if (session.pending) return session.pending;
+  session.pending = operation().catch(() => reportError(session)).finally(() => { session.pending = null; });
+  return session.pending;
+}
+
+export function refreshPlaylistNotifications() {
+  if (device?.uid) return run(device, () => prepare(device));
+}
+
+export function setPlaylistNotificationAccount(user) {
+  const uid = user?.uid || null;
+  if (device?.uid === uid) return;
+  const previous = device;
+  const session = { uid };
+  device = session;
+  display(session, "", "");
+  // Wait for an old account's writes before revoking its endpoint. This also
+  // covers sign-outs received from another tab and restored browser sessions.
+  transition = Promise.allSettled([transition, previous?.pending]).then(async () => {
+    if (unavailableMessage() || device !== session) return;
+    const owner = await getOwner();
+    if (owner && owner.uid !== uid) await forgetDevice(owner, await installedRegistration());
+    if (uid && owner?.uid === uid && device === session) void refreshPlaylistNotifications();
+  });
+  void transition.catch(() => {});
+}
+
+export async function clearPlaylistNotificationsOnSignOut() {
+  const session = device;
+  if (!session?.uid || unavailableMessage()) return;
+  await Promise.allSettled([transition, session.pending]);
+  const registration = await installedRegistration();
+  if (!registration) return;
+  // Storage policies can block CacheStorage even when the API is present.
+  // An unused device must still be able to sign out in that case.
+  const owner = await getOwner().catch(() => null);
+  if (owner?.uid === session.uid) {
+    await forgetDevice(owner, registration);
+  } else if (!owner) {
+    const subscription = await registration.pushManager?.getSubscription();
+    if (subscription) await withTimeout(subscription.unsubscribe());
+  }
+}
+
+button.addEventListener("click", () => {
+  const session = device;
+  if (!session || !isCurrent(session) || session.pending) return;
+  const action = session.action;
+  if (action === "retry") return void refreshPlaylistNotifications();
+  if (action === "disable") {
+    return void run(session, async () => {
+      display(session, "", "Turning off notifications…");
+      await forgetDevice(await getOwner(), await installedRegistration());
+      display(session, session.key ? "enable" : "retry", "Off for this device.");
+    });
+  }
+  if (action !== "enable") return;
+  // Start subscribe directly inside the tap. On iOS, awaiting worker readiness
+  // or a request to Firebase first can lose the gesture needed for the prompt.
+  void run(session, async () => {
+    const subscriptionRequest = session.registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: session.key,
+    });
+    display(session, "", "Waiting for this device…");
+    const subscription = await subscriptionRequest;
+    const id = await subscriptionId(subscription.endpoint);
+    await saveSubscription(session, subscription, id);
+    if (isCurrent(session)) display(session, "disable", onMessage);
+  });
+});

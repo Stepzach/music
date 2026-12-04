@@ -339,12 +339,17 @@
           <button id="account-save" class="share-button" type="submit">Save</button>
           <p id="account-status" class="form-status" aria-live="polite"></p>
         </form>
+        <section class="settings-form" aria-label="Private playlist notifications">
+          <p class="account-email"><span>Playlist notifications</span></p>
+          <p id="playlist-push-status" class="form-status" role="status"></p>
+          <button id="playlist-push-button" class="quiet-button" type="button" hidden>Turn on notifications</button>
+        </section>
         <button id="account-sign-out" class="text-action compact account-sign-out" type="button">Sign out</button>
       </div>
     </dialog>
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261124-1"></script>
+    <script type="module" src="./app.js?v=20261204-push"></script>
   </body>
 </html>

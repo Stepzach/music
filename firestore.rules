@@ -6,6 +6,10 @@
 //   uid (immutable), displayName, createdAt (immutable), updatedAt
 //   This is private account data. Email addresses are never stored here.
 //
+// profiles/{uid}/pushSubscriptions/{sha256OfEndpoint}
+//   endpoint, keys (auth and p256dh), updatedAt. Only the signed-in owner
+//   manages the device; the sender uses the Admin SDK to deliver Web Push.
+//
 // playlistCodes/{fourDigitCode}
 //   playlistId, playlistName, createdAt (immutable)
 //   A direct invitation lookup. Four-digit codes are convenient rather than
@@ -124,6 +128,17 @@ service cloud.firestore {
         validString(data.uid, 1, 128) &&
         validString(data.displayName, 1, 40) &&
         data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidPushSubscription(deviceId, data) {
+      return data is map && hasExactKeys(data, ['endpoint', 'keys', 'updatedAt']) &&
+        validString(data.endpoint, 1, 4096) &&
+        data.endpoint.matches('^https://(fcm[.]googleapis[.]com|([a-z0-9-]+[.])+(push[.]apple[.]com|push[.]services[.]mozilla[.]com|notify[.]windows[.]com))/[^#[:space:]]+$') &&
+        deviceId == hashing.sha256(data.endpoint).toHexString().lower() &&
+        data.keys is map && hasExactKeys(data.keys, ['auth', 'p256dh']) &&
+        data.keys.auth is string && data.keys.auth.matches('^[A-Za-z0-9_-]{22}$') &&
+        data.keys.p256dh is string && data.keys.p256dh.matches('^[A-Za-z0-9_-]{87}$') &&
+        timestampIsNow(data.updatedAt);
     }
 
     // Current playlist schema used by all newly created playlists.
@@ -291,6 +306,13 @@ service cloud.firestore {
         timestampIsNow(request.resource.data.updatedAt);
       allow delete: if false;
 
+      match /pushSubscriptions/{deviceId} {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          exists(/databases/$(database)/documents/profiles/$(userId)) &&
+          isValidPushSubscription(deviceId, request.resource.data);
+        allow delete: if isOwner(userId);
+      }
     }
 
     // =============================================================

@@ -1,10 +1,18 @@
-const { onRequest } = require("firebase-functions/v2/https");
+const { createHash, ECDH } = require("node:crypto");
+const { initializeApp, getApps } = require("firebase-admin/app");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { HttpsError, onCall, onRequest } = require("firebase-functions/v2/https");
+const webpush = require("web-push");
+
+if (!getApps().length) initializeApp();
 
 const APP_URL = "https://stepzach.github.io/music/";
 const SHARE_URL = "https://resonance-1bf87.web.app/share";
 const ICON_URL = "https://stepzach.github.io/music/assets/disco-ball-icon.png?v=3";
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
+
 function cleanText(value, maxLength = 60) {
   const source = Array.isArray(value) ? value[0] : value;
   return String(source || "")
@@ -112,3 +120,166 @@ exports.sharePreview = onRequest(
     response.status(200).send(previewDocument({ title, description, previewUrl, targetUrl }));
   }
 );
+
+const DELIVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const SEND_LEASE_MS = 90 * 1000;
+
+// Concurrent cold starts must return the same key, including after a redeploy.
+// This document has no client access. Only the public part leaves the server.
+let pushKeysPromise;
+function getPushKeys() {
+  if (!pushKeysPromise) {
+    const db = getFirestore();
+    const ref = db.collection("_playlistPushConfig").doc("vapid");
+    pushKeysPromise = db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      if (snapshot.exists) return snapshot.data();
+      const keys = webpush.generateVAPIDKeys();
+      tx.create(ref, keys);
+      return keys;
+    }).catch((error) => {
+      pushKeysPromise = undefined;
+      throw error;
+    });
+  }
+  return pushKeysPromise;
+}
+
+exports.getPlaylistPushKey = onCall({
+  region: "us-central1",
+  invoker: "public",
+  maxInstances: 5,
+}, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to enable playlist alerts.");
+  const { publicKey } = await getPushKeys();
+  return { publicKey };
+});
+
+function digest(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function validSubscription(device) {
+  const { endpoint, keys } = device.data();
+  // Legacy rows have flat keys and used a different application-server key.
+  if (typeof endpoint !== "string" || endpoint.length > 4096 || digest(endpoint) !== device.id ||
+      !/^[A-Za-z0-9_-]{87}$/.test(keys?.p256dh) || !/^[A-Za-z0-9_-]{22}$/.test(keys?.auth)) return false;
+  try {
+    const url = new URL(endpoint);
+    if (url.href !== endpoint || url.protocol !== "https:" || url.port || url.username ||
+        url.password || url.hash || url.pathname.length < 2) return false;
+    const trustedHost = url.hostname === "fcm.googleapis.com" ||
+      [".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com"].some(suffix => url.hostname.endsWith(suffix));
+    if (!trustedHost) return false;
+    const key = Buffer.from(keys.p256dh, "base64url");
+    return key[0] === 4 && ECDH.convertKey(key, "prime256v1").length === 65;
+  } catch {
+    return false;
+  }
+}
+
+// This ledger holds only recent event hashes, in one admin-only document per
+// device. An individual provider failure can be retried without resending the
+// successful devices. Topic and notification tag also cover a crash after the
+// provider accepts a message and before the receipt is saved.
+async function claimDevice(db, deviceRef, memberRef, eventKey, createdAt) {
+  const ledger = db.collection("_playlistPushDeliveries").doc(deviceRef.id);
+  return db.runTransaction(async (tx) => {
+    const [device, member, receipts] = await tx.getAll(deviceRef, memberRef, ledger);
+    if (!device.exists || !member.exists || member.get("userId") !== member.id ||
+        member.get("joinedAt")?.toMillis() > createdAt ||
+        device.createTime.toMillis() > createdAt || !validSubscription(device)) return null;
+    const now = Date.now();
+    const entries = receipts.data()?.entries || {};
+    const entry = entries[eventKey];
+    if (entry?.sentUntil > now) return null;
+    if (entry?.leaseUntil > now) throw new Error("Delivery already in progress");
+    const active = Object.fromEntries(Object.entries(entries).filter(([, value]) =>
+      (value.sentUntil || value.leaseUntil) > now));
+    active[eventKey] = { leaseUntil: now + SEND_LEASE_MS };
+    tx.set(ledger, { entries: active });
+    return { device, ledger };
+  });
+}
+
+async function deliverToDevice(db, deviceRef, memberRef, eventKey, createdAt, payload, vapidDetails) {
+  const claim = await claimDevice(db, deviceRef, memberRef, eventKey, createdAt);
+  if (!claim) return;
+  const { device, ledger } = claim;
+  const entryPath = `entries.${eventKey}`;
+  const { endpoint, keys } = device.data();
+  try {
+    await webpush.sendNotification({ endpoint, keys }, payload, {
+      vapidDetails,
+      TTL: Math.max(0, Math.floor((createdAt + DELIVERY_WINDOW_MS - Date.now()) / 1000)),
+      urgency: "high",
+      topic: eventKey.slice(0, 32),
+      timeout: 12000,
+    });
+  } catch (error) {
+    if (error.statusCode !== 404 && error.statusCode !== 410) {
+      await ledger.update({ [entryPath]: FieldValue.delete() });
+      // Provider errors may include the secret endpoint. Log only a status.
+      throw new Error(`Push transport failed (${error.statusCode || "network"})`);
+    }
+    // Avoid deleting a newly refreshed registration while a send was in flight.
+    try {
+      await device.ref.delete({ lastUpdateTime: device.updateTime });
+    } catch (deleteError) {
+      if (deleteError.code !== 5 && deleteError.code !== 9) throw deleteError;
+    }
+  }
+  await ledger.update({ [entryPath]: { sentUntil: createdAt + DELIVERY_WINDOW_MS } });
+}
+
+async function forEachBatch(items, fn) {
+  let firstError;
+  for (let i = 0; i < items.length; i += 8) {
+    const results = await Promise.allSettled(items.slice(i, i + 8).map(fn));
+    firstError ||= results.find((result) => result.status === "rejected")?.reason;
+  }
+  if (firstError) throw firstError;
+}
+
+exports.notifyPrivatePlaylistShare = onDocumentCreated({
+  document: "sharedPlaylists/{playlistId}/shares/{shareId}",
+  region: "europe-west1",
+  retry: true,
+  timeoutSeconds: 300,
+  maxInstances: 5,
+}, async (event) => {
+  if (!event.data) return;
+  const createdAt = event.data.createTime.toMillis();
+  if (Date.now() >= createdAt + DELIVERY_WINDOW_MS) return;
+
+  const { playlistId, shareId } = event.params;
+  const db = getFirestore();
+  const playlistRef = event.data.ref.parent.parent;
+  const [playlist, share] = await db.getAll(playlistRef, event.data.ref);
+  if (!playlist.exists || !share.exists || !share.createTime.isEqual(event.data.createTime) ||
+      ![undefined, "private"].includes(playlist.get("visibility"))) return;
+
+  const { senderUid, senderName, tracks, track } = share.data();
+  const songs = Array.isArray(tracks) ? tracks : [track];
+  const songTitle = cleanText(songs[0]?.title, 120);
+  if (!senderUid || !senderName || !songTitle) return;
+  const extraCount = songs.length - 1;
+  const addition = extraCount ? ` and ${extraCount} more ${extraCount === 1 ? "song" : "songs"}` : "";
+  const title = cleanText(playlist.get("name"), 60) || SITE_TITLE;
+  const body = `${cleanText(senderName, 40)} added “${songTitle}”${addition}. Tap to listen.`;
+  const eventKey = digest(event.id);
+  const members = await playlistRef.collection("members").get();
+  const recipients = members.docs.filter((member) => member.id !== senderUid &&
+    member.get("userId") === member.id && member.get("joinedAt")?.toMillis() <= createdAt);
+
+  await forEachBatch(recipients, async (member) => {
+    const devices = await db.collection("profiles").doc(member.id).collection("pushSubscriptions").get();
+    const enrolled = devices.docs.filter(validSubscription);
+    if (!enrolled.length) return;
+    const { publicKey, privateKey } = await getPushKeys();
+    const vapid = { subject: APP_URL, publicKey, privateKey };
+    const payload = JSON.stringify({ title, body, playlistId, shareId, recipientUid: member.id });
+    await forEachBatch(enrolled, device =>
+      deliverToDevice(db, device.ref, member.ref, eventKey, createdAt, payload, vapid));
+  });
+});
