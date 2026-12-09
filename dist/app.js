@@ -76,9 +76,10 @@ const authGoogle = $("#auth-google");
 const authStatus = $("#auth-status");
 const authSwitch = $("#auth-switch");
 const authBack = $("#auth-back");
-const guestAccountTrigger = $("#guest-account-trigger");
 const accountTrigger = $("#account-trigger");
 const accountDialog = $("#account-dialog");
+const accountDetails = $("#account-details");
+const guestProfileGate = $("#guest-profile-gate");
 const closeAccountDialog = $("#close-account-dialog");
 const accountForm = $("#account-form");
 const accountNameInput = $("#account-name");
@@ -96,6 +97,8 @@ const yourPlaylistsSection = $("#your-playlists-section");
 const homeStatus = $("#home-status");
 const showCreatePlaylist = $("#show-create-playlist");
 const showJoinPlaylist = $("#show-join-playlist");
+const homePlaylistPanels = $("#home-playlist-panels");
+let homePanelMotion = null;
 const createPlaylistForm = $("#create-playlist-form");
 const createPlaylistFields = $("#create-playlist-fields");
 const closeCreatePlaylist = $("#close-create-playlist");
@@ -159,6 +162,8 @@ const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
 const GITHUB_APP_URL = "https://stepzach.github.io/music/";
+const PUBLIC_PLAYLIST_AVATAR_URL = "https://us-central1-resonance-1bf87.cloudfunctions.net/publicPlaylistAvatar";
+const PUBLIC_AVATAR_REFRESH_MS = 60_000;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 let pendingGoogleLink = null;
@@ -1091,31 +1096,63 @@ function refreshPlaylistAvatar(uid) {
   }
 }
 
-function syncPlaylistAvatars() {
-  if (!state.user) return;
-  const ids = state.shares.map(share => share.senderUid);
-  ids.push(state.activePlaylist?.ownerUid);
-  const contributors = new Set(ids.filter(uid => typeof uid === "string" && uid.length > 0 &&
-    uid.length <= 128 && !uid.includes("/") && uid !== state.user?.uid));
+function loadPublicPlaylistAvatar(playlistId, shareId, updatePhoto) {
+  const url = new URL(PUBLIC_PLAYLIST_AVATAR_URL);
+  url.searchParams.set("playlistId", playlistId);
+  if (shareId) url.searchParams.set("shareId", shareId);
+  const controller = new AbortController();
+  fetch(url, { signal: controller.signal, credentials: "omit" })
+    .then(async (response) => {
+      if (response.status === 404) return updatePhoto(null);
+      if (!response.ok) throw new Error(`Avatar lookup failed (${response.status}).`);
+      const result = await response.json();
+      updatePhoto(result.photoURL);
+    })
+    .catch((error) => {
+      if (!controller.signal.aborted) console.warn("Could not load a public playlist avatar.", error);
+    });
+  return () => controller.abort();
+}
+
+function syncPlaylistAvatars(refreshGuests = false) {
+  const playlist = state.activePlaylist;
+  if (!playlist || (!state.user && playlist.visibility !== "public")) return;
+  // One existing share identifies a contributor. The playlist itself identifies its owner.
+  const contributors = new Map(state.shares.map(share => [share.senderUid, share.id]));
+  if (playlist.ownerUid) contributors.set(playlist.ownerUid, "");
   for (const [uid, entry] of playlistAvatars) {
     if (!contributors.has(uid)) {
       entry.unsubscribe();
       playlistAvatars.delete(uid);
     }
   }
-  for (const uid of contributors) {
-    if (playlistAvatars.has(uid)) continue;
-    const entry = { photoURL: "", unsubscribe: null };
+  for (const [uid, shareId] of contributors) {
+    if (typeof uid !== "string" || !uid.length || uid.length > 128 || uid.includes("/") || uid === state.user?.uid) continue;
+    const previous = playlistAvatars.get(uid);
+    if (previous) {
+      const stale = refreshGuests && Date.now() - previous.requestedAt >= PUBLIC_AVATAR_REFRESH_MS;
+      if (state.user || (previous.shareId === shareId && !stale)) continue;
+      previous.unsubscribe();
+    }
+    const entry = { photoURL: previous?.photoURL || "", shareId, requestedAt: Date.now(), unsubscribe: null };
     playlistAvatars.set(uid, entry);
-    entry.unsubscribe = onSnapshot(doc(db, "avatars", uid), snapshot => {
+    const updatePhoto = (value) => {
       if (playlistAvatars.get(uid) !== entry) return;
-      const photo = safeAvatarURL(snapshot.data()?.photoURL);
+      const photo = safeAvatarURL(value);
       if (entry.photoURL === photo) return;
       entry.photoURL = photo;
       refreshPlaylistAvatar(uid);
-    }, error => console.error("Could not load a playlist avatar.", error));
+    };
+    entry.unsubscribe = state.user
+      ? onSnapshot(doc(db, "avatars", uid), snapshot => updatePhoto(snapshot.data()?.photoURL),
+        error => console.error("Could not load a playlist avatar.", error))
+      : loadPublicPlaylistAvatar(playlist.id, shareId, updatePhoto);
   }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !state.user) syncPlaylistAvatars(true);
+});
 
 function renderShare(share) {
   const tracks = tracksFromShare(share);
@@ -1275,7 +1312,7 @@ function showView(name) {
   homeView.hidden = name !== "home";
   playlistView.hidden = name !== "playlist";
   playlistFixedActions.hidden = name !== "playlist";
-  guestAccountTrigger.hidden = Boolean(state.user) || name === "auth";
+  accountTrigger.hidden = name === "auth";
   scrollToPageTop();
 }
 
@@ -1319,8 +1356,8 @@ function updateAccountLabels() {
     fields.disabled = !isReady;
     fields.inert = !isReady;
   }
-  guestAccountTrigger.hidden = Boolean(state.user) || !authView.hidden;
-  accountTrigger.hidden = !isReady;
+  accountDetails.inert = !isReady;
+  guestProfileGate.hidden = isReady;
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
   accountTrigger.title = name || "Profile";
   accountEmail.textContent = cleanText(state.user?.email, 160) || "No email saved";
@@ -1329,7 +1366,13 @@ function updateAccountLabels() {
 
 function renderAccountPictures() {
   const name = state.profile?.displayName || state.user?.displayName || "";
-  accountTrigger.replaceChildren(createAvatar(name, accountPhotoURL));
+  if (state.user) {
+    accountTrigger.replaceChildren(createAvatar(name, accountPhotoURL));
+  } else {
+    const icon = createElement("i", "fa-solid fa-user");
+    icon.setAttribute("aria-hidden", "true");
+    accountTrigger.replaceChildren(icon);
+  }
   accountPicturePreview.replaceChildren(createAvatar(name, accountPhotoURL));
 }
 
@@ -1407,6 +1450,7 @@ function showAuth(mode = "signUp") {
 
 function openGuestAuth() {
   if (state.user) return;
+  if (accountDialog.open) accountDialog.close();
   window.history.pushState({ ...window.history.state, resonanceAuth: true }, "");
   void showResolvedDestination();
   authTitle.tabIndex = -1;
@@ -2494,14 +2538,13 @@ function setNameEditing(editing) {
 
 function setAccountDialogOpen(open) {
   if (open) {
-    if (!state.user || !state.profile) return;
+    if (state.user && !state.profile) return;
     if (!accountSaveButton.disabled) accountStatus.textContent = "";
     accountPictureFile.value = "";
     renderAccountPictures();
     setNameEditing(false);
-    accountEmail.textContent = cleanText(state.user.email, 160) || "No email saved";
     if (!accountDialog.open) accountDialog.showModal();
-    void refreshPlaylistNotifications();
+    if (state.user) void refreshPlaylistNotifications();
     return;
   }
   if (accountDialog.open) accountDialog.close();
@@ -2887,12 +2930,37 @@ accountForm.addEventListener("submit", async (event) => {
 });
 
 function showHomePanel(panel) {
+  const outgoing = !createPlaylistForm.hidden ? createPlaylistForm : !joinPlaylistForm.hidden ? joinPlaylistForm : null;
+  const animate = !homeView.hidden && homePlaylistPanels.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fromHeight = animate ? homePlaylistPanels.getBoundingClientRect().height : 0;
+  homePanelMotion?.cancel();
+  homePanelMotion = null;
+  homePlaylistPanels.querySelector(".panel-exiting")?.classList.remove("panel-exiting");
   createPlaylistForm.hidden = panel !== "create";
   joinPlaylistForm.hidden = panel !== "join";
+  createPlaylistForm.inert = createPlaylistForm.hidden;
+  joinPlaylistForm.inert = joinPlaylistForm.hidden;
   showCreatePlaylist.setAttribute("aria-expanded", String(!createPlaylistForm.hidden));
   showJoinPlaylist.setAttribute("aria-expanded", String(!joinPlaylistForm.hidden));
   createPlaylistStatus.textContent = "";
   joinPlaylistStatus.textContent = "";
+
+  if (!animate) return;
+  const toHeight = homePlaylistPanels.getBoundingClientRect().height;
+  if (fromHeight === toHeight) return;
+  // Keep the outgoing surface visible as it recedes, but out of the layout
+  // and tab order. A second click starts at the current interpolated height.
+  if (outgoing?.hidden) outgoing.classList.add("panel-exiting");
+  const motion = homePlaylistPanels.animate(
+    [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
+    { duration: 260, easing: "cubic-bezier(.25,.7,.3,1)" }
+  );
+  homePanelMotion = motion;
+  motion.onfinish = () => {
+    if (homePanelMotion !== motion) return;
+    outgoing?.classList.remove("panel-exiting");
+    homePanelMotion = null;
+  };
 }
 
 showCreatePlaylist.addEventListener("click", () => {

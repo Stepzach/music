@@ -1209,12 +1209,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .auth-back i { font-size: 11px; }
 
-.guest-account-trigger {
-  min-height: 31px;
-  padding: 0 10px;
-  font-size: 14px;
-}
-
 .google-auth-option {
   display: grid;
   gap: 10px;
@@ -1392,6 +1386,26 @@ html[data-theme="dark"] .play-button { color: #151515; }
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 13px;
+}
+
+.home-playlist-panels {
+  position: relative;
+  display: flow-root;
+  width: 100%;
+  overflow: hidden;
+}
+
+.home-playlist-panels .panel-exiting[hidden] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: grid !important;
+  pointer-events: none;
+  animation: home-panel-out .14s ease-out both;
+}
+
+@keyframes home-panel-out {
+  to { opacity: 0; transform: translateY(-5px); }
 }
 
 .playlist-fields,
@@ -2046,6 +2060,32 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .settings-form .form-status { margin-top: -5px; }
 
 .settings-form + .playlist-delete-action { margin-top: 9px; }
+
+.account-dialog-body { display: grid; }
+
+#account-details,
+.guest-profile-gate { grid-area: 1 / 1; min-width: 0; }
+
+#account-details[inert] {
+  opacity: .12;
+  filter: blur(3px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.guest-profile-gate {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 12px 0;
+}
+
+.guest-profile-gate .quiet-button {
+  max-width: 100%;
+  padding-block: 7px;
+  line-height: 1.2;
+  text-align: center;
+}
 
 .account-form {
   gap: 10px;

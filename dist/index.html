@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-profile" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-public-avatars" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -64,7 +64,6 @@
           <span class="theme-toggle-option theme-toggle-moon"><i class="fa-solid fa-moon"></i></span>
         </span>
       </button>
-      <button id="guest-account-trigger" class="quiet-button guest-account-trigger" type="button" data-open-auth hidden>Log in or sign up</button>
       <button id="account-trigger" class="profile-trigger" type="button" aria-label="Open profile" aria-haspopup="dialog" aria-controls="account-dialog" hidden>
         <i class="fa-solid fa-user" aria-hidden="true"></i>
       </button>
@@ -125,60 +124,62 @@
             <button id="show-join-playlist" class="quiet-button" type="button" aria-controls="join-playlist-form" aria-expanded="false">Have a code? Join a playlist</button>
           </div>
 
-          <form id="create-playlist-form" class="inline-form create-playlist-form" hidden>
-            <div class="inline-form-heading">
-              <h2 id="create-playlist-heading" class="inline-form-title">Create new playlist</h2>
-              <button id="close-create-playlist" class="inline-form-close" type="button" aria-label="Close create playlist">×</button>
-            </div>
-            <fieldset id="create-playlist-fields" class="playlist-fields" aria-labelledby="create-playlist-heading" disabled inert>
-              <label>
-                <span>Name it</span>
-                <input id="new-playlist-name" type="text" maxlength="60" autocomplete="off" placeholder="Friday night" required />
-              </label>
-              <fieldset class="visibility-choice">
-                <legend>Visibility</legend>
-                <label class="visibility-option">
-                  <input id="playlist-visibility-private" type="radio" name="playlist-visibility" value="private" checked />
-                  <span class="visibility-option-copy">
-                    <strong>Private</strong>
-                    <small>Only you and your friends</small>
-                  </span>
+          <div id="home-playlist-panels" class="home-playlist-panels">
+            <form id="create-playlist-form" class="inline-form create-playlist-form" hidden>
+              <div class="inline-form-heading">
+                <h2 id="create-playlist-heading" class="inline-form-title">Create new playlist</h2>
+                <button id="close-create-playlist" class="inline-form-close" type="button" aria-label="Close create playlist">×</button>
+              </div>
+              <fieldset id="create-playlist-fields" class="playlist-fields" aria-labelledby="create-playlist-heading" disabled inert>
+                <label>
+                  <span>Name it</span>
+                  <input id="new-playlist-name" type="text" maxlength="60" autocomplete="off" placeholder="Friday night" required />
                 </label>
-                <label class="visibility-option">
-                  <input id="playlist-visibility-public" type="radio" name="playlist-visibility" value="public" />
-                  <span class="visibility-option-copy">
-                    <strong>Public</strong>
-                    <small>Anyone can view. Members can share songs.</small>
-                  </span>
-                </label>
+                <fieldset class="visibility-choice">
+                  <legend>Visibility</legend>
+                  <label class="visibility-option">
+                    <input id="playlist-visibility-private" type="radio" name="playlist-visibility" value="private" checked />
+                    <span class="visibility-option-copy">
+                      <strong>Private</strong>
+                      <small>Only you and your friends</small>
+                    </span>
+                  </label>
+                  <label class="visibility-option">
+                    <input id="playlist-visibility-public" type="radio" name="playlist-visibility" value="public" />
+                    <span class="visibility-option-copy">
+                      <strong>Public</strong>
+                      <small>Anyone can view. Members can share songs.</small>
+                    </span>
+                  </label>
+                </fieldset>
+                <button id="create-playlist-button" class="share-button" type="submit">Create</button>
+                <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
               </fieldset>
-              <button id="create-playlist-button" class="share-button" type="submit">Create</button>
-              <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
-            </fieldset>
-            <div id="create-playlist-gate" class="playlist-gate">
-              <p>Log in or sign up to create a playlist</p>
-              <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
-            </div>
-          </form>
+              <div id="create-playlist-gate" class="playlist-gate">
+                <p>Log in or sign up to create a playlist</p>
+                <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
+              </div>
+            </form>
 
-          <form id="join-playlist-form" class="inline-form join-form" hidden>
-            <div class="inline-form-heading">
-              <h2 id="join-playlist-heading" class="inline-form-title">Join a playlist</h2>
-              <button id="close-join-playlist" class="inline-form-close" type="button" aria-label="Close join playlist">×</button>
-            </div>
-            <fieldset id="join-playlist-fields" class="playlist-fields" aria-labelledby="join-playlist-heading" disabled inert>
-              <label>
-                <span>Four-digit code</span>
-                <input id="join-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
-              </label>
-              <button id="join-playlist-button" class="share-button" type="submit">Join</button>
-              <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
-            </fieldset>
-            <div id="join-playlist-gate" class="playlist-gate">
-              <p>Log in or sign up to join a playlist</p>
-              <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
-            </div>
-          </form>
+            <form id="join-playlist-form" class="inline-form join-form" hidden>
+              <div class="inline-form-heading">
+                <h2 id="join-playlist-heading" class="inline-form-title">Join a playlist</h2>
+                <button id="close-join-playlist" class="inline-form-close" type="button" aria-label="Close join playlist">×</button>
+              </div>
+              <fieldset id="join-playlist-fields" class="playlist-fields" aria-labelledby="join-playlist-heading" disabled inert>
+                <label>
+                  <span>Four-digit code</span>
+                  <input id="join-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
+                </label>
+                <button id="join-playlist-button" class="share-button" type="submit">Join</button>
+                <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
+              </fieldset>
+              <div id="join-playlist-gate" class="playlist-gate">
+                <p>Log in or sign up to join a playlist</p>
+                <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
+              </div>
+            </form>
+          </div>
         </div>
 
         <p id="home-status" class="feed-status" aria-live="polite"></p>
@@ -372,50 +373,57 @@
           <h2 id="account-dialog-title">Your profile</h2>
           <button id="close-account-dialog" class="dialog-close" type="button" aria-label="Close profile"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <form id="account-form" class="account-form">
-          <div class="account-identity">
-            <div class="account-picture">
-              <span id="account-picture-preview" aria-hidden="true"></span>
-              <button id="account-choose-picture" class="account-photo-edit" type="button" aria-label="Edit photo" title="Edit photo">
-                <i class="fa-solid fa-pen" aria-hidden="true"></i>
-              </button>
-              <input id="account-picture-file" type="file" accept="image/*" hidden />
-            </div>
-            <div class="account-name-group">
-              <label for="account-name">Name</label>
-              <div class="account-name-row">
-                <input id="account-name" type="text" maxlength="10" autocomplete="name" readonly required />
-                <button id="account-edit-name" class="text-action compact account-edit-name" type="button" aria-controls="account-name">
-                  <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit name</span>
-                </button>
+        <div class="account-dialog-body">
+          <div id="account-details" inert>
+            <form id="account-form" class="account-form">
+              <div class="account-identity">
+                <div class="account-picture">
+                  <span id="account-picture-preview" aria-hidden="true"></span>
+                  <button id="account-choose-picture" class="account-photo-edit" type="button" aria-label="Edit photo" title="Edit photo">
+                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                  </button>
+                  <input id="account-picture-file" type="file" accept="image/*" hidden />
+                </div>
+                <div class="account-name-group">
+                  <label for="account-name">Name</label>
+                  <div class="account-name-row">
+                    <input id="account-name" type="text" maxlength="10" autocomplete="name" readonly required />
+                    <button id="account-edit-name" class="text-action compact account-edit-name" type="button" aria-controls="account-name">
+                      <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit name</span>
+                    </button>
+                  </div>
+                  <button id="account-save" class="text-action compact account-save" type="submit" hidden>
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span>
+                  </button>
+                </div>
               </div>
-              <button id="account-save" class="text-action compact account-save" type="submit" hidden>
-                <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span>
+              <p class="account-email"><span>Email</span><strong id="account-email"></strong></p>
+              <p id="account-status" class="form-status" aria-live="polite"></p>
+            </form>
+            <section class="settings-form profile-notifications" aria-labelledby="playlist-push-label">
+              <p id="playlist-push-label">Playlist notifications</p>
+              <span id="playlist-push-skeleton" class="theme-toggle" aria-hidden="true" hidden></span>
+              <button id="playlist-push-button" class="theme-toggle notification-toggle" type="button" role="switch" aria-labelledby="playlist-push-label" aria-describedby="playlist-push-status" aria-checked="false" hidden>
+                <span class="theme-toggle-track" aria-hidden="true">
+                  <span class="theme-toggle-thumb"></span>
+                  <span class="theme-toggle-option notification-off"><i class="fa-solid fa-bell-slash"></i></span>
+                  <span class="theme-toggle-option notification-on"><i class="fa-solid fa-bell"></i></span>
+                </span>
               </button>
-            </div>
+              <button id="playlist-push-retry" class="text-action compact" type="button" hidden>Try again</button>
+              <p id="playlist-push-status" class="form-status" role="status"></p>
+            </section>
+            <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
           </div>
-          <p class="account-email"><span>Email</span><strong id="account-email"></strong></p>
-          <p id="account-status" class="form-status" aria-live="polite"></p>
-        </form>
-        <section class="settings-form profile-notifications" aria-labelledby="playlist-push-label">
-          <p id="playlist-push-label">Playlist notifications</p>
-          <span id="playlist-push-skeleton" class="theme-toggle" aria-hidden="true" hidden></span>
-          <button id="playlist-push-button" class="theme-toggle notification-toggle" type="button" role="switch" aria-labelledby="playlist-push-label" aria-describedby="playlist-push-status" aria-checked="false" hidden>
-            <span class="theme-toggle-track" aria-hidden="true">
-              <span class="theme-toggle-thumb"></span>
-              <span class="theme-toggle-option notification-off"><i class="fa-solid fa-bell-slash"></i></span>
-              <span class="theme-toggle-option notification-on"><i class="fa-solid fa-bell"></i></span>
-            </span>
-          </button>
-          <button id="playlist-push-retry" class="text-action compact" type="button" hidden>Try again</button>
-          <p id="playlist-push-status" class="form-status" role="status"></p>
-        </section>
-        <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
+          <div id="guest-profile-gate" class="guest-profile-gate">
+            <button id="guest-profile-auth" class="quiet-button" type="button" data-open-auth>Sign in or sign up to start using Resonance</button>
+          </div>
+        </div>
       </div>
     </dialog>
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-profile"></script>
+    <script type="module" src="./app.js?v=20261209-public-avatars"></script>
   </body>
 </html>
