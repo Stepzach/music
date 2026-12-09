@@ -12,6 +12,7 @@ const scope = new URL("./", import.meta.url).href;
 const ownerUrl = new URL(".push-owner", scope).href;
 const invitationUrl = new URL(".push-invitation-seen", scope).href;
 const cacheName = "resonance-push-device-v1";
+const notificationStateMaxAge = 5 * 60 * 1000;
 let device = null;
 let transition = Promise.resolve();
 
@@ -68,6 +69,14 @@ async function getOwner() {
 async function installedRegistration() {
   const registration = await navigator.serviceWorker.getRegistration(scope);
   return registration?.scope === scope ? registration : null;
+}
+
+async function clearOtherNotificationOwner(session) {
+  if (device !== session || unavailableMessage()) return;
+  const owner = await getOwner();
+  if (device === session && owner && owner.uid !== session.uid) {
+    await forgetDevice(owner, await installedRegistration());
+  }
 }
 
 async function prepareWorker() {
@@ -149,7 +158,8 @@ const onMessage = "On for new songs in your private playlists.";
 
 function reportError(session) {
   if (!isCurrent(session)) return;
-  if (Notification.permission === "denied") {
+  if (window.Notification?.permission === "denied") {
+    session.permission = "denied";
     display(session, "unavailable", "Notifications are blocked. Allow them in your device or browser settings, then reopen your profile.");
   } else {
     display(session, "retry", "Couldn’t finish notification setup. Check your connection and try again.");
@@ -157,10 +167,20 @@ function reportError(session) {
 }
 
 async function prepare(session) {
+  const permission = window.Notification?.permission;
+  const samePermission = session.permission === permission;
+  session.permission = permission;
   const unavailable = unavailableMessage();
   if (unavailable) return display(session, "unavailable", unavailable);
-  display(session, "loading", "Checking notifications on this device…");
+  if (samePermission && ["enable", "disable"].includes(session.action)) {
+    // Keep the last confirmed switch in place while checking it again.
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-disabled", "true");
+  } else {
+    display(session, "loading", "Checking notifications on this device…");
+  }
   await transition;
+  await clearOtherNotificationOwner(session);
   if (!isCurrent(session)) return;
   const registration = await withTimeout(prepareWorker());
   const [owner, subscription] = await Promise.all([getOwner(), registration.pushManager.getSubscription()]);
@@ -204,12 +224,20 @@ async function prepare(session) {
 
 function run(session, operation) {
   if (session.pending) return session.pending;
-  session.pending = operation().catch(() => reportError(session)).finally(() => { session.pending = null; });
+  session.pending = operation().catch(() => reportError(session)).finally(() => {
+    session.pending = null;
+    session.checkedAt = Date.now();
+  });
   return session.pending;
 }
 
-export function refreshPlaylistNotifications() {
-  if (device?.uid) return run(device, () => prepare(device));
+export function refreshPlaylistNotifications({ force = false } = {}) {
+  const session = device;
+  if (!session?.uid || !isCurrent(session)) return;
+  if (session.pending) return session.pending;
+  if (!force && session.permission === window.Notification?.permission &&
+      Date.now() - session.checkedAt < notificationStateMaxAge) return;
+  return run(session, () => prepare(session));
 }
 
 export async function offerInstalledPlaylistNotifications(uid) {
@@ -238,7 +266,7 @@ export async function offerInstalledPlaylistNotifications(uid) {
 }
 
 export function setPlaylistNotificationAccount(user) {
-  const uid = user?.uid || null;
+  const uid = user && !user.isAnonymous ? user.uid : null;
   if (device?.uid === uid) return;
   const previous = device;
   if (invitation.open) invitation.close();
@@ -247,13 +275,13 @@ export function setPlaylistNotificationAccount(user) {
   display(session, "", "");
   // Wait for an old account's writes before revoking its endpoint. This also
   // covers sign-outs received from another tab and restored browser sessions.
-  transition = Promise.allSettled([transition, previous?.pending]).then(async () => {
-    if (unavailableMessage() || device !== session) return;
-    const owner = await getOwner();
-    if (owner && owner.uid !== uid) await forgetDevice(owner, await installedRegistration());
-    if (uid && owner?.uid === uid && device === session) void refreshPlaylistNotifications();
+  transition = Promise.allSettled([transition, previous?.pending]).then(() => {
+    if (!uid) return clearOtherNotificationOwner(session);
   });
   void transition.catch(() => {});
+  // Start discovery alongside the rest of the signed-in page. Signed-in
+  // cleanup runs within prepare() so temporary storage errors can be retried.
+  if (uid) void refreshPlaylistNotifications();
 }
 
 export async function clearPlaylistNotificationsOnSignOut() {
@@ -285,7 +313,10 @@ function enableNotifications(session) {
     const subscription = await subscriptionRequest;
     const id = await subscriptionId(subscription.endpoint);
     await saveSubscription(session, subscription, id);
-    if (isCurrent(session)) display(session, "disable", onMessage);
+    if (isCurrent(session)) {
+      session.permission = Notification.permission;
+      display(session, "disable", onMessage);
+    }
   });
 }
 
@@ -304,7 +335,7 @@ button.addEventListener("click", () => {
 });
 
 retryButton.addEventListener("click", () => {
-  if (device?.action === "retry" && isCurrent(device)) void refreshPlaylistNotifications();
+  if (device?.action === "retry") void refreshPlaylistNotifications({ force: true });
 });
 
 invitationDismiss.addEventListener("click", () => invitation.close());

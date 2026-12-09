@@ -31,7 +31,7 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261209-profile";
+} from "./notifications.js?v=20261209-preload";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 
@@ -58,7 +58,7 @@ const masthead = $(".masthead");
 const mastheadTitle = $("#masthead-title");
 const mastheadTagline = $("#masthead-tagline");
 const playlistMastheadArtwork = $("#playlist-masthead-artwork");
-const authView = $("#auth-view");
+const authDialog = $("#auth-dialog");
 const homeView = $("#home-view");
 const playlistView = $("#playlist-view");
 const authForm = $("#auth-form");
@@ -78,8 +78,6 @@ const authSwitch = $("#auth-switch");
 const authBack = $("#auth-back");
 const accountTrigger = $("#account-trigger");
 const accountDialog = $("#account-dialog");
-const accountDetails = $("#account-details");
-const guestProfileGate = $("#guest-profile-gate");
 const closeAccountDialog = $("#close-account-dialog");
 const accountForm = $("#account-form");
 const accountNameInput = $("#account-name");
@@ -166,7 +164,8 @@ const PUBLIC_AVATAR_REFRESH_MS = 60_000;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 let pendingGoogleLink = null;
-let googleSignInAttempt = 0;
+let googleSignInAttempt = null;
+let currentRouteURL = window.location.href;
 
 if ("scrollRestoration" in window.history) {
   window.history.scrollRestoration = "manual";
@@ -1307,11 +1306,10 @@ function scrollToPageTop() {
 }
 
 function showView(name) {
-  authView.hidden = name !== "auth";
   homeView.hidden = name !== "home";
   playlistView.hidden = name !== "playlist";
   playlistFixedActions.hidden = name !== "playlist";
-  accountTrigger.hidden = name === "auth";
+  accountTrigger.hidden = false;
   scrollToPageTop();
 }
 
@@ -1355,8 +1353,7 @@ function updateAccountLabels() {
     fields.disabled = !isReady;
     fields.inert = !isReady;
   }
-  accountDetails.inert = !isReady;
-  guestProfileGate.hidden = isReady;
+  accountTrigger.setAttribute("aria-controls", isReady ? "account-dialog" : "auth-dialog");
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
   accountTrigger.title = name || "Profile";
   renderAccountPictures();
@@ -1441,18 +1438,46 @@ function showAuth(mode = "signUp") {
     authSwitch.textContent = "Already have an account? Sign in";
   }
 
-  setMasthead("Shared playlists");
-  setPageMetadata();
-  showView("auth");
+  if (!authDialog.open) {
+    if (homeView.hidden && playlistView.hidden) backToHome({ updateRoute: false });
+    authDialog.showModal();
+    authTitle.focus({ preventScroll: true });
+  }
 }
 
 function openGuestAuth() {
-  if (state.user) return;
-  if (accountDialog.open) accountDialog.close();
-  window.history.pushState({ ...window.history.state, resonanceAuth: true }, "");
-  void showResolvedDestination();
-  authTitle.tabIndex = -1;
-  authTitle.focus({ preventScroll: true });
+  if (state.user || authDialog.open) return;
+  const panel = !createPlaylistForm.hidden ? "create" : !joinPlaylistForm.hidden ? "join" : null;
+  window.history.pushState({ ...window.history.state, resonanceAuth: { mode: "signUp", panel } }, "");
+  showAuth("signUp");
+}
+
+function restoreGuestAuth() {
+  const entry = window.history.state?.resonanceAuth;
+  if (state.user || !entry || authDialog.open) return;
+  if (!homeView.hidden && ((entry.panel === "create" && createPlaylistForm.hidden)
+    || (entry.panel === "join" && joinPlaylistForm.hidden))) {
+    showHomePanel(entry.panel);
+  }
+  showAuth(entry.mode === "signIn" ? "signIn" : "signUp");
+}
+
+function closeAuthDialog() {
+  if (!authDialog.open) return;
+  authDialog.close();
+  authPasswordInput.value = "";
+  pendingGoogleLink = null;
+  if (googleSignInAttempt) {
+    googleSignInAttempt = null;
+    setAuthBusy(false);
+  }
+}
+
+function dismissGuestAuth() {
+  if (state.user || !authDialog.open) return;
+  closeAuthDialog();
+  if (window.history.state?.resonanceAuth) window.history.back();
+  else clearPlaylistRoute({ replace: true });
 }
 
 function clearFeedSubscription() {
@@ -2094,6 +2119,7 @@ function writePlaylistRoute(code, { replace = false } = {}) {
   url.searchParams.delete("listenShare");
   url.searchParams.set("playlist", code);
   window.history[replace ? "replaceState" : "pushState"]({}, "", `${url.pathname}${url.search}${url.hash}`);
+  currentRouteURL = window.location.href;
   ogUrlMeta?.setAttribute("content", window.location.href);
 }
 
@@ -2104,6 +2130,7 @@ function clearPlaylistRoute({ replace = false } = {}) {
   url.searchParams.delete("listenPlaylist");
   url.searchParams.delete("listenShare");
   window.history[replace ? "replaceState" : "pushState"]({}, "", `${url.pathname}${url.search}${url.hash}`);
+  currentRouteURL = window.location.href;
   ogUrlMeta?.setAttribute("content", window.location.href);
 }
 
@@ -2118,7 +2145,6 @@ async function openPlaylistFromRoute() {
   const code = playlistRouteCode();
   const target = notificationRoute();
   if (!code && !target) return;
-  if (!target && state.activePlaylist?.inviteCode === code) return;
   const request = ++state.routeRequest;
   try {
     if (target) {
@@ -2198,25 +2224,16 @@ async function openPlaylistFromRoute() {
 }
 
 async function showResolvedDestination() {
-  if (!state.user && window.history.state?.resonanceAuth) {
-    state.routeRequest += 1;
-    if (state.activePlaylist) {
-      clearPlaylistSubscriptions();
-      clearPlaylistDraft();
-      state.activePlaylist = null;
-    }
-    showAuth("signUp");
-    return;
-  }
-  if (state.user && window.history.state?.resonanceAuth) {
-    const { resonanceAuth, ...otherState } = window.history.state;
-    window.history.replaceState(otherState, "");
+  if (state.user) {
+    closeAuthDialog();
+    if (window.history.state?.resonanceAuth) window.history.back();
   }
   if (notificationRoute() || playlistRouteCode()) {
     await openPlaylistFromRoute();
-    return;
+  } else {
+    backToHome({ updateRoute: false });
   }
-  backToHome({ updateRoute: false });
+  restoreGuestAuth();
 }
 
 function randomJoinCode() {
@@ -2536,7 +2553,8 @@ function setNameEditing(editing) {
 
 function setAccountDialogOpen(open) {
   if (open) {
-    if (state.user && !state.profile) return;
+    if (!state.user) return openGuestAuth();
+    if (!state.profile) return;
     if (!accountSaveButton.disabled) accountStatus.textContent = "";
     accountPictureFile.value = "";
     renderAccountPictures();
@@ -2696,6 +2714,7 @@ async function activateUser(user) {
   }
 
   if (state.user && state.user.uid !== user?.uid) {
+    closeAuthDialog();
     showHomePanel(null);
     createPlaylistForm.reset();
     joinPlaylistForm.reset();
@@ -2764,24 +2783,23 @@ document.querySelectorAll("[data-open-auth]").forEach((button) => {
   button.addEventListener("click", openGuestAuth);
 });
 
-authBack.addEventListener("click", () => {
-  if (state.user) return;
-  pendingGoogleLink = null;
-  authPasswordInput.value = "";
-  if (window.history.state?.resonanceAuth) window.history.back();
-  else {
-    clearPlaylistRoute({ replace: true });
-    backToHome({ updateRoute: false });
-  }
+authBack.addEventListener("click", dismissGuestAuth);
+authDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  dismissGuestAuth();
 });
 
 authSwitch.addEventListener("click", () => {
   pendingGoogleLink = null;
-  showAuth(state.authMode === "signIn" ? "signUp" : "signIn");
+  const mode = state.authMode === "signIn" ? "signUp" : "signIn";
+  const entry = window.history.state?.resonanceAuth;
+  if (entry) window.history.replaceState({ ...window.history.state, resonanceAuth: { ...entry, mode } }, "");
+  showAuth(mode);
 });
 
 authGoogle.addEventListener("click", async () => {
-  const attempt = ++googleSignInAttempt;
+  const attempt = Symbol();
+  googleSignInAttempt = attempt;
   const pendingMessage = "Choose an account in the Google window. Select Continue with Google again to reopen it.";
   setAuthBusy(true, "google");
   pendingGoogleLink = null;
@@ -2810,6 +2828,7 @@ authGoogle.addEventListener("click", async () => {
     }
   } finally {
     if (attempt === googleSignInAttempt) {
+      googleSignInAttempt = null;
       if (authStatus.textContent === pendingMessage) authStatus.textContent = "";
       setAuthBusy(false);
     }
@@ -3097,10 +3116,17 @@ playlistMembersSummary.addEventListener("click", () => {
 closeMemberDialog.addEventListener("click", () => memberDialog.close());
 
 window.addEventListener("popstate", () => {
+  const sameRoute = currentRouteURL === window.location.href;
+  currentRouteURL = window.location.href;
   if (state.user && !state.profile) return;
-  pendingGoogleLink = null;
-  authPasswordInput.value = "";
-  void showResolvedDestination();
+  closeAuthDialog();
+  // A signed-in visitor can revisit an old auth history entry with Forward.
+  if (state.user && window.history.state?.resonanceAuth) {
+    const { resonanceAuth, ...otherState } = window.history.state;
+    window.history.replaceState(otherState, "");
+  }
+  if (sameRoute) restoreGuestAuth();
+  else void showResolvedDestination();
 });
 
 void authPersistenceReady.finally(() => {

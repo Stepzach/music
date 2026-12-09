@@ -1089,18 +1089,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
 /* Account and playlist views */
 [hidden] { display: none !important; }
 
-.auth-view {
-  width: min(100%, 470px);
-  margin: 0 auto 52px;
-}
-
-.auth-card {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--note-surface);
-}
-
 .auth-subtitle {
   margin: 5px 0 20px;
   color: var(--muted);
@@ -1153,7 +1141,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
   box-shadow: 0 0 0 3px rgba(21,21,21,.06);
 }
 
-.auth-card .share-button,
+.auth-dialog .share-button,
 .inline-form .share-button { width: 100%; }
 
 .quiet-button {
@@ -1204,16 +1192,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
-
-.auth-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 10px 3px;
-  min-height: 32px;
-}
-
-.auth-back i { font-size: 11px; }
 
 .google-auth-option {
   display: grid;
@@ -1630,8 +1608,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .playlist-share-fields .share-button { width: auto; }
 
 @media (max-width: 640px) {
-  .auth-view { margin-bottom: 38px; }
-  .auth-card { padding: 16px; }
   .home-actions { display: grid; width: 100%; grid-template-columns: 1fr; }
   .home-actions .quiet-button { width: 100%; }
   .playlist-fields,
@@ -1838,6 +1814,13 @@ html[data-theme="dark"] .play-button { color: #151515; }
   background: var(--surface);
   box-shadow: 0 16px 50px rgba(0, 0, 0, .16);
   color: var(--ink);
+}
+
+.auth-dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .member-dialog[open],
@@ -2066,32 +2049,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .settings-form + .playlist-delete-action { margin-top: 9px; }
 
-.account-dialog-body { display: grid; }
-
-#account-details,
-.guest-profile-gate { grid-area: 1 / 1; min-width: 0; }
-
-#account-details[inert] {
-  opacity: .12;
-  filter: blur(3px);
-  pointer-events: none;
-  user-select: none;
-}
-
-.guest-profile-gate {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 12px 0;
-}
-
-.guest-profile-gate .quiet-button {
-  max-width: 100%;
-  padding-block: 7px;
-  line-height: 1.2;
-  text-align: center;
-}
-
 .account-form {
   gap: 10px;
   margin: 13px 0 0;
@@ -2188,7 +2145,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .profile-notifications {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 10px;
+  gap: 0 10px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
