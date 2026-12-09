@@ -325,14 +325,16 @@ exports.notifyPrivatePlaylistShare = onDocumentCreated({
   if (!playlist.exists || !share.exists || !share.createTime.isEqual(event.data.createTime) ||
       ![undefined, "private"].includes(playlist.get("visibility"))) return;
 
-  const { senderUid, senderName, tracks, track } = share.data();
+  const { senderUid, senderName, tracks, track, note } = share.data();
   const songs = Array.isArray(tracks) ? tracks : [track];
   const songTitle = cleanText(songs[0]?.title, 120);
   if (!senderUid || !senderName || !songTitle) return;
   const extraCount = songs.length - 1;
   const addition = extraCount ? ` and ${extraCount} more ${extraCount === 1 ? "song" : "songs"}` : "";
   const title = cleanText(playlist.get("name"), 60) || SITE_TITLE;
-  const body = `${cleanText(senderName, 40)} added “${songTitle}”${addition}.`;
+  const summary = `${cleanText(senderName, 40)} added “${songTitle}”${addition}`;
+  const noteText = typeof note === "string" ? cleanText(note, 280) : "";
+  const body = noteText ? `${summary} and said “${noteText}”` : `${summary}.`;
   const eventKey = digest(event.id);
   const members = await playlistRef.collection("members").get();
   const recipients = members.docs.filter((member) => member.id !== senderUid &&
