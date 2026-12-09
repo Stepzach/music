@@ -85,6 +85,11 @@ const accountEditName = $("#account-edit-name");
 const accountSaveButton = $("#account-save");
 const accountStatus = $("#account-status");
 const accountSignOut = $("#account-sign-out");
+const accountProfileContent = $("#account-profile-content");
+const signOutConfirmation = $("#sign-out-confirmation");
+const cancelSignOut = $("#cancel-sign-out");
+const confirmSignOut = $("#confirm-sign-out");
+const signOutStatus = $("#sign-out-status");
 const accountPicturePreview = $("#account-picture-preview");
 const accountPictureFile = $("#account-picture-file");
 const accountChoosePicture = $("#account-choose-picture");
@@ -2551,6 +2556,21 @@ function setNameEditing(editing) {
   }
 }
 
+function setSignOutConfirmation(open) {
+  accountProfileContent.inert = open;
+  signOutConfirmation.hidden = !open;
+  accountDialog.setAttribute("aria-labelledby", open ? "sign-out-confirmation-title" : "account-dialog-title");
+  if (open) accountDialog.setAttribute("aria-describedby", "sign-out-warning");
+  else accountDialog.removeAttribute("aria-describedby");
+  signOutStatus.textContent = "";
+  confirmSignOut.disabled = false;
+  cancelSignOut.disabled = false;
+  if (accountDialog.open) {
+    const focusTarget = open ? cancelSignOut : accountSignOut;
+    focusTarget.focus({ preventScroll: true });
+  }
+}
+
 function setAccountDialogOpen(open) {
   if (open) {
     if (!state.user) return openGuestAuth();
@@ -2559,7 +2579,10 @@ function setAccountDialogOpen(open) {
     accountPictureFile.value = "";
     renderAccountPictures();
     setNameEditing(false);
-    if (!accountDialog.open) accountDialog.showModal();
+    if (!accountDialog.open) {
+      setSignOutConfirmation(false);
+      accountDialog.showModal();
+    }
     if (state.user) void refreshPlaylistNotifications();
     return;
   }
@@ -2879,22 +2902,37 @@ authForm.addEventListener("submit", async (event) => {
 });
 
 async function handleSignOut() {
-  accountSignOut.disabled = true;
+  const uid = auth.currentUser?.uid;
+  if (!uid || !accountDialog.open || signOutConfirmation.hidden || confirmSignOut.disabled) return;
+  confirmSignOut.disabled = true;
+  cancelSignOut.disabled = true;
+  signOutStatus.textContent = "Signing out…";
   try {
     await clearPlaylistNotificationsOnSignOut();
+    if (auth.currentUser?.uid !== uid) return;
     await signOut(auth);
-    setAccountDialogOpen(false);
+    if (!auth.currentUser || auth.currentUser.uid === uid) setAccountDialogOpen(false);
   } catch (error) {
     console.error(error);
-    toast("Couldn’t sign out. Try again.", "error");
-  } finally {
-    accountSignOut.disabled = false;
+    if (auth.currentUser?.uid !== uid || !accountDialog.open || signOutConfirmation.hidden) return;
+    signOutStatus.textContent = "Couldn’t sign out. Try again.";
+    confirmSignOut.disabled = false;
+    cancelSignOut.disabled = false;
+    confirmSignOut.focus({ preventScroll: true });
+    void refreshPlaylistNotifications({ force: true });
   }
 }
 
 accountTrigger.addEventListener("click", () => setAccountDialogOpen(true));
 closeAccountDialog.addEventListener("click", () => setAccountDialogOpen(false));
-accountSignOut.addEventListener("click", handleSignOut);
+accountSignOut.addEventListener("click", () => setSignOutConfirmation(true));
+cancelSignOut.addEventListener("click", () => setSignOutConfirmation(false));
+confirmSignOut.addEventListener("click", handleSignOut);
+accountDialog.addEventListener("cancel", (event) => {
+  if (signOutConfirmation.hidden) return;
+  event.preventDefault();
+  if (!confirmSignOut.disabled) setSignOutConfirmation(false);
+});
 accountEditName.addEventListener("click", () => {
   accountStatus.textContent = "";
   setNameEditing(true);

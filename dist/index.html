@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-preload" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-signout" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -366,7 +366,7 @@
     </dialog>
 
     <dialog id="account-dialog" class="popup-dialog account-dialog" aria-labelledby="account-dialog-title">
-      <div class="popup-dialog-card">
+      <div id="account-profile-content" class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="account-dialog-title">Your profile</h2>
           <button id="close-account-dialog" class="dialog-close" type="button" aria-label="Close profile"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -390,9 +390,7 @@
               </div>
             </div>
           </div>
-          <button id="account-save" class="share-button account-save" type="submit" hidden>
-            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span>
-          </button>
+          <button id="account-save" class="share-button account-save" type="submit" hidden>Save</button>
           <p id="account-status" class="form-status" aria-live="polite"></p>
         </form>
         <section class="settings-form profile-notifications" aria-labelledby="playlist-push-label">
@@ -410,10 +408,21 @@
         </section>
         <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
       </div>
+      <div id="sign-out-confirmation" class="popup-dialog-card" hidden>
+        <div class="popup-dialog-heading">
+          <h2 id="sign-out-confirmation-title">Are you sure you want to sign out?</h2>
+        </div>
+        <p id="sign-out-warning" class="confirmation-copy">You could lose access to your playlists if you can’t sign back in to this account.</p>
+        <div class="confirmation-actions">
+          <button id="cancel-sign-out" class="quiet-button" type="button">Cancel</button>
+          <button id="confirm-sign-out" class="share-button" type="button">Sign out</button>
+        </div>
+        <p id="sign-out-status" class="form-status" role="status"></p>
+      </div>
     </dialog>
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-preload"></script>
+    <script type="module" src="./app.js?v=20261209-signout"></script>
   </body>
 </html>
