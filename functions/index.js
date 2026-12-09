@@ -121,6 +121,72 @@ exports.sharePreview = onRequest(
   }
 );
 
+function validAvatarDocumentId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 128 &&
+    !/[\/\u0000-\u001f\u007f]/.test(value) && value !== "." && value !== ".." &&
+    !/^__.*__$/.test(value);
+}
+
+function publicPhotoURL(value) {
+  if (typeof value !== "string" || !value || value.length > 32768) return null;
+  if (/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value)) return value;
+  if (value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
+        (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com") ||
+         url.hostname === "lh3.google.com")) return url.href;
+  } catch {
+    // Older records may contain an invalid URL.
+  }
+  return null;
+}
+
+exports.publicPlaylistAvatar = onRequest({
+  region: "us-central1",
+  invoker: "public",
+  cors: true,
+  maxInstances: 3,
+}, async (request, response) => {
+  response.set("Cache-Control", "no-store");
+  if (request.method !== "GET") {
+    response.set("Allow", "GET").status(405).end();
+    return;
+  }
+  const { playlistId, shareId } = request.query;
+  if (!validAvatarDocumentId(playlistId) || (shareId !== undefined && !validAvatarDocumentId(shareId))) {
+    response.status(400).json({ error: "Invalid playlist or share ID." });
+    return;
+  }
+  try {
+    const db = getFirestore();
+    const playlistRef = db.collection("sharedPlaylists").doc(playlistId);
+    // Derive the account from a public credit at the same snapshot as its
+    // photo. Callers never provide an arbitrary account ID for lookup.
+    const result = await db.runTransaction(async (transaction) => {
+      const playlist = await transaction.get(playlistRef);
+      if (!playlist.exists || playlist.get("visibility") !== "public") return null;
+      let uid = playlist.get("ownerUid");
+      if (shareId !== undefined) {
+        const share = await transaction.get(playlistRef.collection("shares").doc(shareId));
+        if (!share.exists) return null;
+        uid = share.get("senderUid");
+      }
+      if (!validAvatarDocumentId(uid)) return { photoURL: null };
+      const avatar = await transaction.get(db.collection("avatars").doc(uid));
+      return { photoURL: publicPhotoURL(avatar.get("photoURL")) };
+    }, { readOnly: true });
+    if (!result) {
+      response.status(404).json({ error: "Public playlist or share unavailable." });
+      return;
+    }
+    response.json(result);
+  } catch (error) {
+    console.error("Could not read a public playlist avatar.", error?.code);
+    response.status(503).json({ error: "Avatar unavailable." });
+  }
+});
+
 const DELIVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SEND_LEASE_MS = 90 * 1000;
 
