@@ -25,20 +25,20 @@
 //   name, ownerUid (immutable), ownerName (immutable), visibility (immutable:
 //   'private' or 'public'), joinCode (immutable), createdAt (immutable),
 //   updatedAt
-//   ownerName is a public display name only. Public playlists are readable by
-//   signed-in users; private playlists are readable by their members.
+//   ownerName is a public display name only. Anyone can read public
+//   playlists. Private playlists are readable by their members.
 //
 // sharedPlaylists/{playlistId}/members/{uid}
 //   userId (immutable), displayName (immutable), playlistName, role
 //   (immutable: owner/member), inviteCode (immutable), joinedAt (immutable)
 //   The profile display name is copied only after it is checked against the
-//   caller's private profile. Public playlist membership names are readable
-//   alongside the public playlist; no email or other account data is exposed.
+//   caller's private profile. Signed-in listeners can view a public playlist's
+//   roster. Private playlist rosters are readable by their members.
 //
 // sharedPlaylists/{playlistId}/shares/{shareId}
 //   tracks, senderName, note, senderUid, createdAt
-//   Members create shares. Public playlists make their shares readable to
-//   signed-in visitors; private playlists keep them member-only.
+//   Members create shares. Anyone can read shares on public playlists.
+//   Shares on private playlists are readable by their members.
 //
 // Earlier playlists without ownerName/visibility remain valid private legacy
 // playlists, so existing shared lists continue to work. New playlists must use
@@ -83,16 +83,9 @@ service cloud.firestore {
       return code is string && code.matches('^[0-9]{4}$');
     }
 
-    function isCurrentPlaylist(data) {
-      return data is map && data.keys().hasAll(['visibility']) &&
-        data.visibility in ['private', 'public'];
-    }
-
     function isPublicPlaylist(playlistId) {
-      return isAuthenticated() &&
-        exists(/databases/$(database)/documents/sharedPlaylists/$(playlistId)) &&
-        isCurrentPlaylist(get(/databases/$(database)/documents/sharedPlaylists/$(playlistId)).data) &&
-        get(/databases/$(database)/documents/sharedPlaylists/$(playlistId)).data.visibility == 'public';
+      return exists(/databases/$(database)/documents/sharedPlaylists/$(playlistId)) &&
+        get(/databases/$(database)/documents/sharedPlaylists/$(playlistId)).data.get('visibility', 'private') == 'public';
     }
 
     function isPlaylistMember(playlistId) {
@@ -365,13 +358,10 @@ service cloud.firestore {
     // Playlists, membership, and shared songs
     // =============================================================
     match /sharedPlaylists/{playlistId} {
-      allow get: if isAuthenticated() &&
-        (isPlaylistMember(playlistId) ||
-          (isCurrentPlaylist(resource.data) && resource.data.visibility == 'public'));
+      allow get: if isPlaylistMember(playlistId) || resource.data.get('visibility', 'private') == 'public';
       // Public-list queries must include visibility == 'public'. Private
       // playlists cannot satisfy this rule and therefore cannot leak in a list.
-      allow list: if isAuthenticated() &&
-        isCurrentPlaylist(resource.data) && resource.data.visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
       allow create: if isAuthenticated() &&
         isValidPlaylistCreate(request.resource.data) &&
         request.resource.data.ownerUid == request.auth.uid &&
@@ -388,11 +378,11 @@ service cloud.firestore {
         !existsAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode));
 
       match /members/{memberUid} {
-        // Public rosters contain only chosen display names. Private rosters are
+        // Signed-in listeners can view public rosters. Private rosters are
         // visible only to their members; users can always read their own row.
         allow get: if isAuthenticated() &&
           (memberUid == request.auth.uid || canViewPlaylist(playlistId));
-        allow list: if canViewPlaylist(playlistId);
+        allow list: if isAuthenticated() && canViewPlaylist(playlistId);
         allow create: if isAuthenticated() &&
           memberUid == request.auth.uid &&
           isValidMemberCreate(request.resource.data) &&

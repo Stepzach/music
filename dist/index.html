@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-contributors" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-guest" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -64,6 +64,7 @@
           <span class="theme-toggle-option theme-toggle-moon"><i class="fa-solid fa-moon"></i></span>
         </span>
       </button>
+      <button id="guest-account-trigger" class="quiet-button guest-account-trigger" type="button" data-open-auth hidden>Log in or sign up</button>
       <button id="account-trigger" class="profile-trigger" type="button" aria-label="Open profile" aria-haspopup="dialog" aria-controls="account-dialog" hidden>
         <i class="fa-solid fa-user" aria-hidden="true"></i>
       </button>
@@ -75,7 +76,11 @@
     </header>
 
     <main id="app-root" class="page-shell">
-      <section id="auth-view" class="app-view auth-view" aria-labelledby="auth-title">
+      <section id="auth-view" class="app-view auth-view" aria-labelledby="auth-title" hidden>
+        <button id="auth-back" class="text-action auth-back" type="button">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          Back to browsing
+        </button>
         <section class="auth-card">
           <h2 id="auth-title">Welcome</h2>
           <p id="auth-subtitle" class="auth-subtitle">Make a space for the songs you share.</p>
@@ -113,61 +118,73 @@
         </section>
       </section>
 
-      <section id="home-view" class="app-view home-view" aria-label="Your shared playlists" hidden>
+      <section id="home-view" class="app-view home-view" aria-label="Playlists" hidden>
         <div class="home-discovery">
           <div class="home-actions">
-            <button id="show-create-playlist" class="quiet-button" type="button">Create a new playlist</button>
-            <button id="show-join-playlist" class="quiet-button" type="button">Have a code? Join a playlist</button>
+            <button id="show-create-playlist" class="quiet-button" type="button" aria-controls="create-playlist-form" aria-expanded="false">Create a new playlist</button>
+            <button id="show-join-playlist" class="quiet-button" type="button" aria-controls="join-playlist-form" aria-expanded="false">Have a code? Join a playlist</button>
           </div>
 
           <form id="create-playlist-form" class="inline-form create-playlist-form" hidden>
             <div class="inline-form-heading">
-              <h2 class="inline-form-title">Create new playlist</h2>
+              <h2 id="create-playlist-heading" class="inline-form-title">Create new playlist</h2>
               <button id="close-create-playlist" class="inline-form-close" type="button" aria-label="Close create playlist">×</button>
             </div>
-            <label>
-              <span>Name it</span>
-              <input id="new-playlist-name" type="text" maxlength="60" autocomplete="off" placeholder="Friday night" required />
-            </label>
-            <fieldset class="visibility-choice">
-              <legend>Visibility</legend>
-              <label class="visibility-option">
-                <input id="playlist-visibility-private" type="radio" name="playlist-visibility" value="private" checked />
-                <span class="visibility-option-copy">
-                  <strong>Private</strong>
-                  <small>Only you and your friends</small>
-                </span>
+            <fieldset id="create-playlist-fields" class="playlist-fields" aria-labelledby="create-playlist-heading" disabled inert>
+              <label>
+                <span>Name it</span>
+                <input id="new-playlist-name" type="text" maxlength="60" autocomplete="off" placeholder="Friday night" required />
               </label>
-              <label class="visibility-option">
-                <input id="playlist-visibility-public" type="radio" name="playlist-visibility" value="public" />
-                <span class="visibility-option-copy">
-                  <strong>Public</strong>
-                  <small>Anyone can view and contribute</small>
-                </span>
-              </label>
+              <fieldset class="visibility-choice">
+                <legend>Visibility</legend>
+                <label class="visibility-option">
+                  <input id="playlist-visibility-private" type="radio" name="playlist-visibility" value="private" checked />
+                  <span class="visibility-option-copy">
+                    <strong>Private</strong>
+                    <small>Only you and your friends</small>
+                  </span>
+                </label>
+                <label class="visibility-option">
+                  <input id="playlist-visibility-public" type="radio" name="playlist-visibility" value="public" />
+                  <span class="visibility-option-copy">
+                    <strong>Public</strong>
+                    <small>Anyone can view. Members can share songs.</small>
+                  </span>
+                </label>
+              </fieldset>
+              <button id="create-playlist-button" class="share-button" type="submit">Create</button>
+              <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
             </fieldset>
-            <button id="create-playlist-button" class="share-button" type="submit">Create</button>
-            <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
+            <div id="create-playlist-gate" class="playlist-gate">
+              <p>Log in or sign up to create a playlist</p>
+              <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
+            </div>
           </form>
 
           <form id="join-playlist-form" class="inline-form join-form" hidden>
             <div class="inline-form-heading">
-              <h2 class="inline-form-title">Join a playlist</h2>
+              <h2 id="join-playlist-heading" class="inline-form-title">Join a playlist</h2>
               <button id="close-join-playlist" class="inline-form-close" type="button" aria-label="Close join playlist">×</button>
             </div>
-            <label>
-              <span>Four-digit code</span>
-              <input id="join-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
-            </label>
-            <button id="join-playlist-button" class="share-button" type="submit">Join</button>
-            <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
+            <fieldset id="join-playlist-fields" class="playlist-fields" aria-labelledby="join-playlist-heading" disabled inert>
+              <label>
+                <span>Four-digit code</span>
+                <input id="join-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
+              </label>
+              <button id="join-playlist-button" class="share-button" type="submit">Join</button>
+              <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
+            </fieldset>
+            <div id="join-playlist-gate" class="playlist-gate">
+              <p>Log in or sign up to join a playlist</p>
+              <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
+            </div>
           </form>
         </div>
 
         <p id="home-status" class="feed-status" aria-live="polite"></p>
 
         <div class="playlist-groups">
-          <section class="playlist-section" aria-labelledby="your-playlists-title">
+          <section id="your-playlists-section" class="playlist-section" aria-labelledby="your-playlists-title">
             <div class="playlist-section-heading">
               <h2 id="your-playlists-title">Your playlists</h2>
             </div>
@@ -207,7 +224,7 @@
           <h3 id="share-title" class="composer-title">Share a song</h3>
 
           <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
-            <p>Join to share a song</p>
+            <p id="join-to-share-message">Join to share a song</p>
             <button id="join-public-playlist" class="quiet-button" type="button">Join</button>
             <p id="join-public-playlist-status" class="form-status" aria-live="polite"></p>
           </section>
@@ -381,6 +398,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-contributors"></script>
+    <script type="module" src="./app.js?v=20261209-guest"></script>
   </body>
 </html>

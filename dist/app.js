@@ -75,6 +75,8 @@ const authGoogleOption = $("#auth-google-option");
 const authGoogle = $("#auth-google");
 const authStatus = $("#auth-status");
 const authSwitch = $("#auth-switch");
+const authBack = $("#auth-back");
+const guestAccountTrigger = $("#guest-account-trigger");
 const accountTrigger = $("#account-trigger");
 const accountDialog = $("#account-dialog");
 const closeAccountDialog = $("#close-account-dialog");
@@ -89,16 +91,19 @@ const accountPictureFile = $("#account-picture-file");
 const accountChoosePicture = $("#account-choose-picture");
 const yourPlaylistList = $("#your-playlist-list");
 const communityPlaylistList = $("#community-playlist-list");
+const yourPlaylistsSection = $("#your-playlists-section");
 const homeStatus = $("#home-status");
 const showCreatePlaylist = $("#show-create-playlist");
 const showJoinPlaylist = $("#show-join-playlist");
 const createPlaylistForm = $("#create-playlist-form");
+const createPlaylistFields = $("#create-playlist-fields");
 const closeCreatePlaylist = $("#close-create-playlist");
 const createPlaylistName = $("#new-playlist-name");
 const selectedPlaylistVisibility = () => document.querySelector("input[name='playlist-visibility']:checked")?.value || "private";
 const createPlaylistButton = $("#create-playlist-button");
 const createPlaylistStatus = $("#create-playlist-status");
 const joinPlaylistForm = $("#join-playlist-form");
+const joinPlaylistFields = $("#join-playlist-fields");
 const closeJoinPlaylist = $("#close-join-playlist");
 const joinCodeInput = $("#join-code");
 const joinPlaylistButton = $("#join-playlist-button");
@@ -135,6 +140,7 @@ const closeDeletePlaylistDialog = $("#close-delete-playlist-dialog");
 const cancelDeletePlaylist = $("#cancel-delete-playlist");
 const confirmDeletePlaylist = $("#confirm-delete-playlist");
 const joinToShare = $("#join-to-share");
+const joinToShareMessage = $("#join-to-share-message");
 const joinPublicPlaylistButton = $("#join-public-playlist");
 const joinPublicPlaylistStatus = $("#join-public-playlist-status");
 const memberDialog = $("#member-dialog");
@@ -1088,6 +1094,7 @@ function refreshPlaylistAvatar(uid) {
 }
 
 function syncPlaylistAvatars() {
+  if (!state.user) return;
   const ids = state.shares.map(share => share.senderUid);
   ids.push(state.activePlaylist?.ownerUid);
   const contributors = new Set(ids.filter(uid => typeof uid === "string" && uid.length > 0 &&
@@ -1270,6 +1277,7 @@ function showView(name) {
   homeView.hidden = name !== "home";
   playlistView.hidden = name !== "playlist";
   playlistFixedActions.hidden = name !== "playlist";
+  guestAccountTrigger.hidden = Boolean(state.user) || name === "auth";
   scrollToPageTop();
 }
 
@@ -1308,6 +1316,12 @@ function readableError(error, fallback = "Something went wrong. Try again.") {
 function updateAccountLabels() {
   const name = cleanText(state.profile?.displayName, 40);
   const isReady = Boolean(state.user && state.profile);
+  yourPlaylistsSection.hidden = !isReady;
+  for (const fields of [createPlaylistFields, joinPlaylistFields]) {
+    fields.disabled = !isReady;
+    fields.inert = !isReady;
+  }
+  guestAccountTrigger.hidden = Boolean(state.user) || !authView.hidden;
   accountTrigger.hidden = !isReady;
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
   accountTrigger.title = name || "Profile";
@@ -1357,6 +1371,7 @@ function showAuth(mode = "signUp") {
   state.authMode = mode;
   const isSignIn = mode === "signIn";
   const isProfile = mode === "profile";
+  authBack.hidden = isProfile;
 
   authNameRow.hidden = isSignIn;
   authEmailRow.hidden = isProfile;
@@ -1395,6 +1410,14 @@ function showAuth(mode = "signUp") {
   showView("auth");
 }
 
+function openGuestAuth() {
+  if (state.user) return;
+  window.history.pushState({ ...window.history.state, resonanceAuth: true }, "");
+  void showResolvedDestination();
+  authTitle.tabIndex = -1;
+  authTitle.focus({ preventScroll: true });
+}
+
 function clearFeedSubscription() {
   state.feedGeneration += 1;
   if (state.feedUnsubscribe) state.feedUnsubscribe();
@@ -1424,6 +1447,10 @@ function clearPlaylistSubscriptions() {
   state.playlistUnsubscribe = null;
   state.activeMembers = [];
   state.shares = [];
+  feedList.replaceChildren();
+  feedCount.textContent = "";
+  feedStatus.textContent = "";
+  memberDialogList.replaceChildren();
   renderPlaylistMastheadArtwork();
   joinToShare.hidden = true;
   joinPublicPlaylistStatus.textContent = "";
@@ -1510,7 +1537,7 @@ function membershipForPlaylist(playlistId) {
 }
 
 function activePlaylistMembership() {
-  if (!state.activePlaylist) return null;
+  if (!state.user || !state.activePlaylist) return null;
   return membershipForPlaylist(state.activePlaylist.id)
     || (state.activePlaylist.role === "owner" || state.activePlaylist.role === "member" ? state.activePlaylist : null);
 }
@@ -1551,13 +1578,16 @@ function loadPlaylistSongTotal(playlistId) {
   );
   const request = getDocs(sharesQuery)
     .then((snapshot) => {
+      if (playlistSongTotalRequests.get(playlistId) !== request) return;
       const tracks = playlistTracks(snapshot.docs.map((document) => document.data()));
       playlistSongTotals.set(playlistId, tracks.length);
       playlistArtworkPreviews.set(playlistId, tracks.slice(0, 4));
       renderHome();
     })
     .catch((error) => console.error(error))
-    .finally(() => playlistSongTotalRequests.delete(playlistId));
+    .finally(() => {
+      if (playlistSongTotalRequests.get(playlistId) === request) playlistSongTotalRequests.delete(playlistId);
+    });
   playlistSongTotalRequests.set(playlistId, request);
 }
 
@@ -1709,7 +1739,6 @@ function startMembershipListener() {
 }
 
 function startCommunityListener() {
-  if (!state.user) return;
   clearCommunitySubscription();
   const communityQuery = query(
     collection(db, "sharedPlaylists"),
@@ -1866,6 +1895,8 @@ function renderPlaylistDetails() {
   openPlaylistSettings.hidden = !canManage;
   const shouldJoinToShare = isPublic && !isMember;
   joinToShare.hidden = !shouldJoinToShare;
+  joinToShareMessage.textContent = state.user ? "Join to share a song" : "Log in or sign up to join this playlist";
+  joinPublicPlaylistButton.textContent = state.user ? "Join" : "Log in or sign up";
   composer.hidden = false;
   shareContent.hidden = shouldJoinToShare;
   if (!playlistSettingsDialog.open) {
@@ -1901,10 +1932,9 @@ function subscribeToActivePlaylist() {
 
 function subscribeToActiveMembers() {
   if (state.memberUnsubscribe) state.memberUnsubscribe();
+  state.memberUnsubscribe = null;
   if (!state.activePlaylist) return;
-  // Public playlists intentionally show their participant list to visitors as
-  // well as members. Private rosters remain available only after joining.
-  if (!isActivePlaylistMember() && !isPublicPlaylist(state.activePlaylist)) {
+  if (!state.user || (!isActivePlaylistMember() && !isPublicPlaylist(state.activePlaylist))) {
     state.activeMembers = [];
     renderPlaylistDetails();
     return;
@@ -1963,7 +1993,7 @@ function subscribeToPlaylistShares(shareToReveal = "") {
 }
 
 function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "" } = {}) {
-  if (!state.user || !playlist?.id) return;
+  if (!playlist?.id || (!state.user && playlist.visibility !== "public")) return;
   state.routeRequest += 1;
   clearPlaylistSubscriptions();
   clearPlaylistDraft();
@@ -1999,7 +2029,7 @@ function backToHome({ updateRoute = true } = {}) {
   clearPlaylistDraft();
   state.activePlaylist = null;
   state.shares = [];
-  setMasthead("Your shared playlists");
+  setMasthead(state.user ? "Your shared playlists" : "Shared playlists");
   setPageMetadata();
   showView("home");
   renderHome();
@@ -2041,15 +2071,8 @@ function clearPlaylistRoute({ replace = false } = {}) {
 }
 
 function showJoinForRoute(code) {
-  if (state.activePlaylist) backToHome({ updateRoute: false });
-  else {
-    setMasthead("Your shared playlists");
-    setPageMetadata();
-    showView("home");
-    renderHome();
-  }
-  createPlaylistForm.hidden = true;
-  joinPlaylistForm.hidden = false;
+  backToHome({ updateRoute: false });
+  showHomePanel("join");
   joinCodeInput.value = code;
   joinPlaylistStatus.textContent = "Join this playlist to open it.";
 }
@@ -2057,20 +2080,45 @@ function showJoinForRoute(code) {
 async function openPlaylistFromRoute() {
   const code = playlistRouteCode();
   const target = notificationRoute();
-  if ((!code && !target) || !state.user || !state.profile) return;
+  if (!code && !target) return;
   if (!target && state.activePlaylist?.inviteCode === code) return;
   const request = ++state.routeRequest;
   try {
     if (target) {
-      const member = await getDoc(doc(db, "sharedPlaylists", target.playlistId, "members", state.user.uid));
+      const playlistRef = doc(db, "sharedPlaylists", target.playlistId);
+      const member = state.user ? await getDoc(doc(playlistRef, "members", state.user.uid)) : null;
       if (request !== state.routeRequest) return;
-      if (!member.exists()) {
+      if (member?.exists()) {
+        enterPlaylist({ ...member.data(), id: target.playlistId }, { updateRoute: false, shareToReveal: target.shareId });
+        return;
+      }
+      const playlist = await getDoc(playlistRef).catch((error) => {
+        if (error.code !== "permission-denied") throw error;
+        return null;
+      });
+      if (request !== state.routeRequest) return;
+      if (playlist?.data()?.visibility === "public") {
+        enterPlaylist(playlistDescriptor(playlist.id, playlist.data()), { updateRoute: false, shareToReveal: target.shareId });
+      } else if (!state.user) {
+        backToHome({ updateRoute: false });
+        showAuth("signIn");
+      } else {
         clearPlaylistRoute({ replace: true });
         backToHome({ updateRoute: false });
         toast("This playlist is no longer available to this account.", "error");
-        return;
       }
-      enterPlaylist({ ...member.data(), id: target.playlistId }, { updateRoute: false, shareToReveal: target.shareId });
+      return;
+    }
+    if (!state.user) {
+      // Resolve existing invite URLs through public playlists. The invite-code
+      // collection also contains private playlist names and is account-only.
+      const publicByCode = query(collection(db, "sharedPlaylists"),
+        where("visibility", "==", "public"), where("joinCode", "==", code));
+      const matches = await getDocs(publicByCode);
+      if (request !== state.routeRequest) return;
+      const match = matches.docs[0];
+      if (match) enterPlaylist(playlistDescriptor(match.id, match.data()), { updateRoute: false });
+      else showJoinForRoute(code);
       return;
     }
     const codeSnapshot = await getDoc(doc(db, "playlistCodes", code));
@@ -2078,12 +2126,7 @@ async function openPlaylistFromRoute() {
     if (!codeSnapshot.exists()) {
       toast("That playlist no longer exists.", "error");
       clearPlaylistRoute({ replace: true });
-      if (state.activePlaylist) backToHome({ updateRoute: false });
-      else {
-        setMasthead("Your shared playlists");
-        showView("home");
-        renderHome();
-      }
+      backToHome({ updateRoute: false });
       return;
     }
     const invite = codeSnapshot.data();
@@ -2113,23 +2156,30 @@ async function openPlaylistFromRoute() {
     if (request !== state.routeRequest) return;
     console.error(error);
     toast("Couldn’t open that playlist. Try again.", "error");
-    if (!state.activePlaylist) {
-      setMasthead("Your shared playlists");
-      showView("home");
-      renderHome();
-    }
+    backToHome({ updateRoute: false });
   }
 }
 
 async function showResolvedDestination() {
+  if (!state.user && window.history.state?.resonanceAuth) {
+    state.routeRequest += 1;
+    if (state.activePlaylist) {
+      clearPlaylistSubscriptions();
+      clearPlaylistDraft();
+      state.activePlaylist = null;
+    }
+    showAuth("signUp");
+    return;
+  }
+  if (state.user && window.history.state?.resonanceAuth) {
+    const { resonanceAuth, ...otherState } = window.history.state;
+    window.history.replaceState(otherState, "");
+  }
   if (notificationRoute() || playlistRouteCode()) {
     await openPlaylistFromRoute();
     return;
   }
-  setMasthead("Your shared playlists");
-  setPageMetadata();
-  showView("home");
-  renderHome();
+  backToHome({ updateRoute: false });
 }
 
 function randomJoinCode() {
@@ -2258,6 +2308,10 @@ async function joinSharedPlaylist(code) {
 
 async function joinActivePublicPlaylist() {
   if (!state.activePlaylist || !isPublicPlaylist(state.activePlaylist)) return;
+  if (!state.user) {
+    openGuestAuth();
+    return;
+  }
   if (isActivePlaylistMember()) return;
   joinPublicPlaylistButton.disabled = true;
   joinPublicPlaylistStatus.textContent = "Joining…";
@@ -2353,7 +2407,7 @@ function setDeletePlaylistDialogOpen(open) {
 
 function setInviteDialogOpen(open) {
   if (open) {
-    if (!cleanText(state.activePlaylist?.inviteCode, 4)) return;
+    if (!isActivePlaylistMember() || !cleanText(state.activePlaylist?.inviteCode, 4)) return;
     inviteShareStatus.textContent = "";
     shareInviteLinkLabel.textContent = navigator.share ? "Share link" : "Copy link";
     if (!inviteDialog.open) inviteDialog.showModal();
@@ -2603,8 +2657,14 @@ async function activateUser(user) {
     return;
   }
 
-  clearFeedSubscription();
+  if (state.user && state.user.uid !== user?.uid) {
+    showHomePanel(null);
+    createPlaylistForm.reset();
+    joinPlaylistForm.reset();
+    authForm.reset();
+  }
   clearPlaylistSubscriptions();
+  clearPlaylistDraft();
   clearMembershipSubscription();
   clearCommunitySubscription();
   if (accountDialog.open) accountDialog.close();
@@ -2620,7 +2680,10 @@ async function activateUser(user) {
   updateAccountLabels();
 
   if (!user) {
-    showAuth(notificationRoute() ? "signIn" : "signUp");
+    // Clear the previous account's screen before resolving a shared link.
+    backToHome({ updateRoute: false });
+    startCommunityListener();
+    await showResolvedDestination();
     finishInitialRouteLoad();
     return;
   }
@@ -2631,6 +2694,7 @@ async function activateUser(user) {
 
   try {
     const profileSnapshot = await getDoc(doc(db, "profiles", user.uid));
+    if (state.user?.uid !== user.uid) return;
     if (!profileSnapshot.exists()) {
       showAuth("profile");
       finishInitialRouteLoad();
@@ -2644,6 +2708,7 @@ async function activateUser(user) {
     finishInitialRouteLoad();
     void offerInstalledPlaylistNotifications(user.uid);
   } catch (error) {
+    if (state.user?.uid !== user.uid) return;
     console.error(error);
     showAuth("profile");
     authStatus.textContent = "Your account couldn’t open. Try again.";
@@ -2656,6 +2721,21 @@ function setAuthBusy(busy, method = "password") {
   authSwitch.disabled = busy;
   authGoogle.disabled = busy && method !== "google";
 }
+
+document.querySelectorAll("[data-open-auth]").forEach((button) => {
+  button.addEventListener("click", openGuestAuth);
+});
+
+authBack.addEventListener("click", () => {
+  if (state.user) return;
+  pendingGoogleLink = null;
+  authPasswordInput.value = "";
+  if (window.history.state?.resonanceAuth) window.history.back();
+  else {
+    clearPlaylistRoute({ replace: true });
+    backToHome({ updateRoute: false });
+  }
+});
 
 authSwitch.addEventListener("click", () => {
   pendingGoogleLink = null;
@@ -2797,28 +2877,32 @@ accountForm.addEventListener("submit", async (event) => {
   }
 });
 
-showCreatePlaylist.addEventListener("click", () => {
-  createPlaylistForm.hidden = !createPlaylistForm.hidden;
-  joinPlaylistForm.hidden = true;
+function showHomePanel(panel) {
+  createPlaylistForm.hidden = panel !== "create";
+  joinPlaylistForm.hidden = panel !== "join";
+  showCreatePlaylist.setAttribute("aria-expanded", String(!createPlaylistForm.hidden));
+  showJoinPlaylist.setAttribute("aria-expanded", String(!joinPlaylistForm.hidden));
   createPlaylistStatus.textContent = "";
-});
-
-showJoinPlaylist.addEventListener("click", () => {
-  joinPlaylistForm.hidden = !joinPlaylistForm.hidden;
-  createPlaylistForm.hidden = true;
   joinPlaylistStatus.textContent = "";
+}
+
+showCreatePlaylist.addEventListener("click", () => {
+  showHomePanel(createPlaylistForm.hidden ? "create" : null);
+});
+showJoinPlaylist.addEventListener("click", () => {
+  showHomePanel(joinPlaylistForm.hidden ? "join" : null);
 });
 
 closeCreatePlaylist.addEventListener("click", () => {
   createPlaylistForm.reset();
-  createPlaylistForm.hidden = true;
-  createPlaylistStatus.textContent = "";
+  showHomePanel(null);
+  showCreatePlaylist.focus();
 });
 
 closeJoinPlaylist.addEventListener("click", () => {
   joinPlaylistForm.reset();
-  joinPlaylistForm.hidden = true;
-  joinPlaylistStatus.textContent = "";
+  showHomePanel(null);
+  showJoinPlaylist.focus();
 });
 
 joinCodeInput.addEventListener("input", () => {
@@ -2827,6 +2911,7 @@ joinCodeInput.addEventListener("input", () => {
 
 createPlaylistForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!state.user || !state.profile) return;
   const name = cleanText(createPlaylistName.value, 60);
   if (!name) {
     createPlaylistStatus.textContent = "Give it a name first.";
@@ -2838,7 +2923,7 @@ createPlaylistForm.addEventListener("submit", async (event) => {
   try {
     const membership = await createSharedPlaylist(name, selectedPlaylistVisibility());
     createPlaylistForm.reset();
-    createPlaylistForm.hidden = true;
+    showHomePanel(null);
     upsertMembership(membership);
     enterPlaylist(membership);
   } catch (error) {
@@ -2851,6 +2936,7 @@ createPlaylistForm.addEventListener("submit", async (event) => {
 
 joinPlaylistForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!state.user || !state.profile) return;
   const code = cleanText(joinCodeInput.value, 4);
   if (!/^\d{4}$/.test(code)) {
     joinPlaylistStatus.textContent = "Enter all four digits.";
@@ -2862,7 +2948,7 @@ joinPlaylistForm.addEventListener("submit", async (event) => {
   try {
     const membership = await joinSharedPlaylist(code);
     joinPlaylistForm.reset();
-    joinPlaylistForm.hidden = true;
+    showHomePanel(null);
     upsertMembership(membership);
     enterPlaylist(membership);
   } catch (error) {
@@ -2936,16 +3022,11 @@ playlistMembersSummary.addEventListener("click", () => {
 closeMemberDialog.addEventListener("click", () => memberDialog.close());
 
 window.addEventListener("popstate", () => {
-  if (!state.user || !state.profile) return;
-  if (notificationRoute() || playlistRouteCode()) {
-    void openPlaylistFromRoute();
-  } else {
-    state.routeRequest += 1;
-    if (state.activePlaylist) backToHome({ updateRoute: false });
-  }
+  if (state.user && !state.profile) return;
+  pendingGoogleLink = null;
+  authPasswordInput.value = "";
+  void showResolvedDestination();
 });
-
-showAuth("signUp");
 
 void authPersistenceReady.finally(() => {
   authGoogle.disabled = false;

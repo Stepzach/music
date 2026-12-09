@@ -1196,6 +1196,22 @@ html[data-theme="dark"] .play-button { color: #151515; }
   outline-offset: 3px;
 }
 
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px 3px;
+  min-height: 32px;
+}
+
+.auth-back i { font-size: 11px; }
+
+.guest-account-trigger {
+  min-height: 31px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
 .google-auth-option {
   display: grid;
   gap: 10px;
@@ -1370,10 +1386,49 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .inline-form {
   display: grid;
-  align-items: end;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 13px;
+}
+
+.playlist-fields,
+.playlist-gate { grid-area: 2 / 1; }
+
+.playlist-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playlist-fields:disabled {
+  opacity: .12;
+  filter: blur(3px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.playlist-gate { display: none; }
+
+.playlist-fields:disabled + .playlist-gate {
+  position: relative;
+  display: grid;
+  min-height: 100px;
+  padding: 8px;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.playlist-gate p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
 }
 
 .inline-form:not([hidden]) {
@@ -1433,8 +1488,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .inline-form-close:hover { border-color: var(--muted); background: var(--quiet-control-hover); }
 .inline-form-close:active { transform: scale(.92); }
 
-.create-playlist-form > label,
-.create-playlist-form > .visibility-choice { grid-column: 1 / -1; }
+.create-playlist-form .playlist-fields { grid-template-columns: minmax(0, 1fr); }
 
 .visibility-choice {
   display: grid;
@@ -1557,7 +1611,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
   .auth-card { padding: 16px; }
   .home-actions { display: grid; width: 100%; grid-template-columns: 1fr; }
   .home-actions .quiet-button { width: 100%; }
-  .inline-form,
+  .playlist-fields,
   .playlist-share-fields { grid-template-columns: 1fr; }
   .inline-form .share-button,
   .playlist-share-fields .share-button { width: 100%; }
