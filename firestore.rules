@@ -10,6 +10,11 @@
 //   endpoint, keys (auth and p256dh), updatedAt. Only the signed-in owner
 //   manages the device; the sender uses the Admin SDK to deliver Web Push.
 //
+// avatars/{uid}
+//   photoURL, a small JPEG thumbnail or Google profile image URL. Signed-in
+//   listeners can look up a known contributor's picture without reading their
+//   private profile. Thumbnails are shared across all of a user's playlists.
+//
 // playlistCodes/{fourDigitCode}
 //   playlistId, playlistName, createdAt (immutable)
 //   A direct invitation lookup. Four-digit codes are convenient rather than
@@ -284,6 +289,19 @@ service cloud.firestore {
         validString(data.note, 0, 280) &&
         validString(data.senderUid, 1, 128) &&
         timestampIsNow(data.createdAt);
+    }
+
+    // =============================================================
+    // Contributor pictures
+    // =============================================================
+    match /avatars/{userId} {
+      allow get: if isAuthenticated();
+      allow create, update: if isOwner(userId) &&
+        hasExactKeys(request.resource.data, ['photoURL']) &&
+        validString(request.resource.data.photoURL, 1, 32768) &&
+        (request.resource.data.photoURL.matches('^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]*={0,2}$') ||
+         (request.resource.data.photoURL.size() <= 2048 &&
+          request.resource.data.photoURL.matches('^https://(([a-z0-9-]+[.])*googleusercontent[.]com|lh3[.]google[.]com)/[^[:space:]]+$')));
     }
 
     // =============================================================

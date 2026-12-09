@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261204-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-profiles" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -95,6 +95,18 @@
               <input id="auth-password" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters" required />
             </label>
             <button id="auth-submit" class="share-button" type="submit">Create account</button>
+            <div id="auth-google-option" class="google-auth-option">
+              <span class="auth-divider">or</span>
+              <button id="auth-google" class="google-auth-button" type="button" disabled>
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                  <path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.35-3.92H24v7.42h11a9.42 9.42 0 0 1-4.08 6.18v5.14h6.61c3.87-3.56 6.08-8.82 6.08-14.82Z"/>
+                  <path fill="#34A853" d="M24 44c5.51 0 10.13-1.82 13.53-4.72l-6.61-5.14c-1.83 1.23-4.18 1.96-6.92 1.96-5.33 0-9.85-3.6-11.47-8.45H5.71v5.3A20.43 20.43 0 0 0 24 44Z"/>
+                  <path fill="#FBBC05" d="M12.53 27.65a12.2 12.2 0 0 1 0-7.3v-5.3H5.71a20.03 20.03 0 0 0 0 17.9l6.82-5.3Z"/>
+                  <path fill="#EA4335" d="M24 11.9c3 0 5.67 1.03 7.8 3.03l5.85-5.85C34.11 5.79 29.51 4 24 4 16.03 4 9.12 8.55 5.71 15.05l6.82 5.3C14.15 15.5 18.67 11.9 24 11.9Z"/>
+                </svg>
+                Continue with Google
+              </button>
+            </div>
             <p id="auth-status" class="form-status" aria-live="polite"></p>
           </form>
 
@@ -344,6 +356,11 @@
           <button id="close-account-dialog" class="dialog-close" type="button" aria-label="Close profile"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
         <form id="account-form" class="account-form">
+          <div class="account-picture">
+            <span id="account-picture-preview" aria-hidden="true"></span>
+            <button id="account-choose-picture" class="quiet-button" type="button">Add picture</button>
+            <input id="account-picture-file" type="file" accept="image/*" hidden />
+          </div>
           <label>
             <span>Name</span>
             <input id="account-name" type="text" maxlength="10" autocomplete="name" required />
@@ -355,14 +372,14 @@
         <section class="settings-form" aria-label="Private playlist notifications">
           <p class="account-email"><span>Playlist notifications</span></p>
           <p id="playlist-push-status" class="form-status" role="status"></p>
-          <button id="playlist-push-button" class="quiet-button" type="button" hidden>Turn on notifications</button>
+          <button id="playlist-push-button" class="share-button" type="button" hidden>Turn on notifications</button>
         </section>
-        <button id="account-sign-out" class="text-action compact account-sign-out" type="button">Sign out</button>
+        <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
       </div>
     </dialog>
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261204-invitation"></script>
+    <script type="module" src="./app.js?v=20261209-profiles"></script>
   </body>
 </html>

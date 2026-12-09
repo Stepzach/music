@@ -10,6 +10,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  GoogleAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
   onSnapshot,
   orderBy,
@@ -18,17 +20,20 @@ import {
   serverTimestamp,
   setDoc,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   where,
   writeBatch,
-} from "./firebase.js?v=20261119-10";
+} from "./firebase.js?v=20261209-google";
 import {
   clearPlaylistNotificationsOnSignOut,
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261204-invitation";
+} from "./notifications.js?v=20261209-profiles";
+
+import { createAvatar, safeAvatarURL } from "./avatars.js";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -66,6 +71,8 @@ const authEmailInput = $("#auth-email");
 const authPasswordRow = $("#auth-password-row");
 const authPasswordInput = $("#auth-password");
 const authSubmit = $("#auth-submit");
+const authGoogleOption = $("#auth-google-option");
+const authGoogle = $("#auth-google");
 const authStatus = $("#auth-status");
 const authSwitch = $("#auth-switch");
 const accountTrigger = $("#account-trigger");
@@ -77,6 +84,9 @@ const accountEmail = $("#account-email");
 const accountSaveButton = $("#account-save");
 const accountStatus = $("#account-status");
 const accountSignOut = $("#account-sign-out");
+const accountPicturePreview = $("#account-picture-preview");
+const accountPictureFile = $("#account-picture-file");
+const accountChoosePicture = $("#account-choose-picture");
 const yourPlaylistList = $("#your-playlist-list");
 const communityPlaylistList = $("#community-playlist-list");
 const homeStatus = $("#home-status");
@@ -142,6 +152,9 @@ const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
 const GITHUB_APP_URL = "https://stepzach.github.io/music/";
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+let pendingGoogleLink = null;
 
 if ("scrollRestoration" in window.history) {
   window.history.scrollRestoration = "manual";
@@ -183,6 +196,11 @@ const deezerPreviewCache = new Map();
 const deezerPreviewRequests = new Map();
 const appleUrlCache = new Map();
 const appleUrlRequests = new Map();
+let accountPhotoURL = "";
+let pendingPhotoURL = "";
+let photoSelection = 0;
+let stopAccountPhoto = null;
+let accountSaving = false;
 let feedPreviewRefreshTimer = 0;
 let themeBoundaryTimer = 0;
 const playlistMetadataUnsubscribers = new Map();
@@ -190,6 +208,7 @@ const playlistSongTotalRequests = new Map();
 const playlistSongTotals = new Map();
 const playlistArtworkPreviews = new Map();
 const playlistOwnerNameRequests = new Map();
+const feedAvatars = new Map();
 
 function automaticTheme(now = new Date()) {
   const hour = now.getHours();
@@ -1048,6 +1067,36 @@ audio.addEventListener("error", () => {
   updatePlaybackUI();
 });
 
+function setFeedAvatar(uid, photoURL) {
+  const entry = feedAvatars.get(uid);
+  if (!entry) return;
+  const source = safeAvatarURL(photoURL);
+  if (source === entry.photoURL) return;
+  entry.photoURL = source;
+  for (const author of feedList.querySelectorAll(`.share-author[data-uid="${CSS.escape(uid)}"]`)) {
+    author.firstElementChild.replaceWith(createAvatar(author.dataset.name, source));
+  }
+}
+
+function syncFeedAvatars() {
+  const senders = new Set(state.shares.map(share => share.senderUid)
+    .filter(uid => typeof uid === "string" && uid.length > 0 && uid.length <= 128 && !uid.includes("/")));
+  for (const [uid, entry] of feedAvatars) {
+    if (!senders.has(uid)) {
+      entry.unsubscribe();
+      feedAvatars.delete(uid);
+    }
+  }
+  for (const uid of senders) {
+    if (feedAvatars.has(uid)) continue;
+    const entry = { photoURL: "", unsubscribe: null };
+    feedAvatars.set(uid, entry);
+    entry.unsubscribe = onSnapshot(doc(db, "avatars", uid), snapshot => {
+      if (feedAvatars.get(uid) === entry) setFeedAvatar(uid, snapshot.data()?.photoURL);
+    }, error => console.error("Could not load a playlist avatar.", error));
+  }
+}
+
 function renderShare(share) {
   const tracks = tracksFromShare(share);
   if (!tracks.length) return null;
@@ -1056,11 +1105,18 @@ function renderShare(share) {
   article.id = `share-${share.id}`;
 
   const meta = createElement("div", "shared-meta share-meta");
+  const author = createElement("div", "share-author");
+  author.dataset.uid = share.senderUid || "";
+  author.dataset.name = cleanText(share.senderName, 40);
   const metaCopy = createElement("span", "share-meta-copy");
   metaCopy.append(
     createElement("b", "", nameWithYou(share.senderName, share.senderUid)),
-    document.createTextNode(` · ${relativeTime(share.createdAt)}`)
+    createElement("span", "share-time", relativeTime(share.createdAt))
   );
+  author.append(createAvatar(author.dataset.name, feedAvatars.get(share.senderUid)?.photoURL), metaCopy);
+  meta.append(author);
+  const note = cleanText(share.note, 280);
+  if (note) meta.append(createElement("p", "note", `“${note}”`));
   const metaActions = createElement("div", "share-meta-actions");
   const links = createElement("div", "quick-links");
   tracks.forEach((track) => {
@@ -1086,7 +1142,7 @@ function renderShare(share) {
     metaActions.append(remove);
   }
 
-  meta.append(metaCopy, metaActions);
+  meta.append(metaActions);
   article.append(meta);
 
   const trackList = createElement("div", "shared-tracks");
@@ -1109,8 +1165,6 @@ function renderShare(share) {
   });
   article.append(trackList);
 
-  const note = cleanText(share.note, 280);
-  if (note) article.append(createElement("p", "note", `“${note}”`));
   return article;
 }
 
@@ -1229,6 +1283,10 @@ function readableError(error, fallback = "Something went wrong. Try again.") {
     "auth/invalid-email": "Enter a valid email address.",
     "auth/weak-password": "Use at least 6 characters for your password.",
     "auth/operation-not-allowed": "This sign-in option isn’t available right now.",
+    "auth/popup-blocked": "Allow pop-ups for this site, then try Google again.",
+    "auth/unauthorized-domain": "Google sign-in isn’t configured for this site address.",
+    "auth/network-request-failed": "Check your connection and try signing in again.",
+    "auth/web-storage-unsupported": "Allow browser storage for this site, then try again.",
     "permission-denied": "You don’t have access to that yet.",
   };
   return messages[code] || fallback;
@@ -1241,6 +1299,41 @@ function updateAccountLabels() {
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
   accountTrigger.title = name || "Profile";
   accountEmail.textContent = cleanText(state.user?.email, 160) || "No email saved";
+  renderAccountPictures();
+}
+
+function renderAccountPictures() {
+  const name = state.profile?.displayName || state.user?.displayName || "";
+  accountTrigger.replaceChildren(createAvatar(name, accountPhotoURL));
+  const preview = pendingPhotoURL || accountPhotoURL;
+  accountPicturePreview.replaceChildren(createAvatar(name, preview));
+  accountChoosePicture.textContent = preview ? "Change picture" : "Add picture";
+}
+
+function watchAccountPhoto(user) {
+  stopAccountPhoto?.();
+  stopAccountPhoto = null;
+  pendingPhotoURL = "";
+  photoSelection++;
+  const googleAccount = user?.providerData.find((account) => account.providerId === "google.com");
+  const googlePhoto = safeAvatarURL(googleAccount?.photoURL);
+  accountPhotoURL = googlePhoto;
+  if (!user || user.isAnonymous) return;
+
+  const ref = doc(db, "avatars", user.uid);
+  let seeding = false;
+  stopAccountPhoto = onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => {
+    if (auth.currentUser?.uid !== user.uid) return;
+    accountPhotoURL = safeAvatarURL(snapshot.data()?.photoURL) || googlePhoto;
+    renderAccountPictures();
+    if (snapshot.exists() || snapshot.metadata.fromCache || !googlePhoto || seeding) return;
+    seeding = true;
+    // An upload in another tab must win over the provider default.
+    void runTransaction(db, async (transaction) => {
+      if (!(await transaction.get(ref)).exists()) transaction.set(ref, { photoURL: googlePhoto });
+    }).catch((error) => console.warn("Could not save Google profile picture", error))
+      .finally(() => { seeding = false; });
+  }, (error) => console.warn("Could not load profile picture", error));
 }
 
 function showAuth(mode = "signUp") {
@@ -1252,6 +1345,10 @@ function showAuth(mode = "signUp") {
   authEmailRow.hidden = isProfile;
   authPasswordRow.hidden = isProfile;
   authSwitch.hidden = isProfile;
+  authGoogleOption.hidden = isProfile;
+  authNameInput.disabled = isSignIn;
+  authEmailInput.disabled = isProfile;
+  authPasswordInput.disabled = isProfile;
   authNameInput.required = !isSignIn;
   authEmailInput.required = !isProfile;
   authPasswordInput.required = !isProfile;
@@ -1262,7 +1359,8 @@ function showAuth(mode = "signUp") {
     authTitle.textContent = "One small thing";
     authSubtitle.textContent = "What should your friends call you?";
     authSubmit.textContent = "Continue";
-    authNameInput.value = authNameInput.value || cleanText(state.user?.displayName, 10);
+    const googleAccount = state.user?.providerData?.find((provider) => provider.providerId === "google.com");
+    authNameInput.value = cleanText(googleAccount?.displayName?.split(" ")[0] || state.user?.displayName, 10);
   } else if (isSignIn) {
     authTitle.textContent = "Welcome back";
     authSubtitle.textContent = "Pick up where you left off.";
@@ -1284,6 +1382,8 @@ function clearFeedSubscription() {
   state.feedGeneration += 1;
   if (state.feedUnsubscribe) state.feedUnsubscribe();
   state.feedUnsubscribe = null;
+  for (const entry of feedAvatars.values()) entry.unsubscribe();
+  feedAvatars.clear();
 }
 
 function clearMembershipSubscription() {
@@ -1819,6 +1919,7 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     // songs into the newly active playlist.
     if (generation !== state.feedGeneration) return;
     state.shares = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
+    syncFeedAvatars();
     const tracks = playlistTracks(state.shares);
     playlistSongTotals.set(playlistId, tracks.length);
     playlistArtworkPreviews.set(playlistId, tracks.slice(0, 4));
@@ -2313,6 +2414,11 @@ function setAccountDialogOpen(open) {
   accountStatus.textContent = "";
   if (open) {
     if (!state.user || !state.profile) return;
+    pendingPhotoURL = "";
+    photoSelection++;
+    accountPictureFile.value = "";
+    accountSaveButton.disabled = accountSaving;
+    renderAccountPictures();
     accountNameInput.value = cleanText(state.profile.displayName, 10);
     accountEmail.textContent = cleanText(state.user.email, 160) || "No email saved";
     if (!accountDialog.open) accountDialog.showModal();
@@ -2322,16 +2428,54 @@ function setAccountDialogOpen(open) {
   if (accountDialog.open) accountDialog.close();
 }
 
-async function updateCurrentProfileName(name) {
-  if (!state.user || !state.profile) throw new Error("Sign in first.");
+async function prepareProfilePicture(file) {
+  if (file.size > 25 * 1024 * 1024) throw new Error("Choose a picture smaller than 25 MB.");
+  if (file.type === "image/svg+xml") throw new Error("Choose a photo such as a JPEG or PNG.");
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode().catch(() => { throw new Error("This picture couldn’t open. Try a JPEG or PNG."); });
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 192;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("This browser couldn’t resize the picture.");
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2,
+      side, side, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.85, 0.7, 0.5, 0.3]) {
+      const photo = canvas.toDataURL("image/jpeg", quality);
+      if (safeAvatarURL(photo)) return photo;
+    }
+    throw new Error("This picture couldn’t be resized. Try another photo.");
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+async function updateCurrentProfile(name, photoURL) {
+  const user = state.user;
+  if (!user || !state.profile) throw new Error("Sign in first.");
   const displayName = cleanText(name, 10);
   if (!displayName) throw new Error("Add the name you’d like to use.");
-
-  await setDoc(doc(db, "profiles", state.user.uid), {
-    displayName,
-    updatedAt: serverTimestamp(),
-  }, { merge: true });
-  await updateProfile(state.user, { displayName });
+  const nameChanged = displayName !== state.profile.displayName;
+  if (nameChanged || photoURL) {
+    const batch = writeBatch(db);
+    if (nameChanged) {
+      batch.set(doc(db, "profiles", user.uid), { displayName, updatedAt: serverTimestamp() }, { merge: true });
+    }
+    if (photoURL) batch.set(doc(db, "avatars", user.uid), { photoURL });
+    await batch.commit();
+  }
+  if (auth.currentUser?.uid !== user.uid) return;
+  if (photoURL) {
+    accountPhotoURL = photoURL;
+    setFeedAvatar(user.uid, photoURL);
+  }
+  if (displayName !== user.displayName) await updateProfile(user, { displayName });
+  if (auth.currentUser?.uid !== user.uid) return;
 
   state.profile = { ...state.profile, displayName };
   updateAccountLabels();
@@ -2494,11 +2638,49 @@ async function activateUser(user) {
   }
 }
 
-authSwitch.addEventListener("click", () => showAuth(state.authMode === "signIn" ? "signUp" : "signIn"));
+function setAuthBusy(busy) {
+  authSubmit.disabled = busy;
+  authSwitch.disabled = busy;
+  authGoogle.disabled = busy;
+}
+
+authSwitch.addEventListener("click", () => {
+  pendingGoogleLink = null;
+  showAuth(state.authMode === "signIn" ? "signUp" : "signIn");
+});
+
+authGoogle.addEventListener("click", async () => {
+  setAuthBusy(true);
+  pendingGoogleLink = null;
+  authStatus.textContent = "";
+  try {
+    // Start the popup in the tap event, including on Safari/Home Screen.
+    await signInWithPopup(auth, googleProvider);
+  } catch (error) {
+    const email = error.customData?.email;
+    if (error.code === "auth/account-exists-with-different-credential" && email) {
+      const credential = GoogleAuthProvider.credentialFromError(error);
+      showAuth("signIn");
+      authEmailInput.value = email;
+      authPasswordInput.value = "";
+      authPasswordInput.focus();
+      if (credential) {
+        pendingGoogleLink = { email: email.toLowerCase(), credential, confirmed: false };
+        authStatus.textContent = "Sign in with your existing password to connect this Google account.";
+      } else {
+        authStatus.textContent = "An account already exists for this email. Sign in with your password.";
+      }
+    } else if (error.code !== "auth/popup-closed-by-user" && error.code !== "auth/cancelled-popup-request") {
+      authStatus.textContent = readableError(error, "Couldn’t sign in with Google. Try again.");
+    }
+  } finally {
+    setAuthBusy(false);
+  }
+});
 
 authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  authSubmit.disabled = true;
+  setAuthBusy(true);
   authStatus.textContent = "";
   try {
     await authPersistenceReady;
@@ -2506,7 +2688,9 @@ authForm.addEventListener("submit", async (event) => {
       if (!state.user) throw new Error("Sign in first.");
       await saveProfile(state.user, authNameInput.value);
     } else if (state.authMode === "signIn") {
-      await signInWithEmailAndPassword(auth, cleanText(authEmailInput.value, 120), authPasswordInput.value);
+      const email = cleanText(authEmailInput.value, 120);
+      if (pendingGoogleLink) pendingGoogleLink.confirmed = email.toLowerCase() === pendingGoogleLink.email;
+      await signInWithEmailAndPassword(auth, email, authPasswordInput.value);
     } else {
       const displayName = cleanText(authNameInput.value, 10);
       if (!displayName) throw new Error("Add the name you’d like to use.");
@@ -2533,7 +2717,7 @@ authForm.addEventListener("submit", async (event) => {
     console.error(error);
     authStatus.textContent = readableError(error, error?.message || "Couldn’t continue. Try again.");
   } finally {
-    authSubmit.disabled = false;
+    setAuthBusy(false);
   }
 });
 
@@ -2554,19 +2738,42 @@ async function handleSignOut() {
 accountTrigger.addEventListener("click", () => setAccountDialogOpen(true));
 closeAccountDialog.addEventListener("click", () => setAccountDialogOpen(false));
 accountSignOut.addEventListener("click", handleSignOut);
+accountChoosePicture.addEventListener("click", () => accountPictureFile.click());
+accountPictureFile.addEventListener("change", async () => {
+  const file = accountPictureFile.files[0];
+  if (!file) return;
+  const selection = ++photoSelection;
+  accountPictureFile.value = "";
+  accountSaveButton.disabled = true;
+  accountStatus.textContent = "Preparing picture…";
+  try {
+    const photo = await prepareProfilePicture(file);
+    if (selection !== photoSelection || !accountDialog.open) return;
+    pendingPhotoURL = photo;
+    renderAccountPictures();
+    accountStatus.textContent = "";
+  } catch (error) {
+    if (selection === photoSelection) accountStatus.textContent = error.message;
+  } finally {
+    if (selection === photoSelection) accountSaveButton.disabled = accountSaving;
+  }
+});
 
 accountForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  accountSaveButton.disabled = true;
+  if (accountSaveButton.disabled || accountSaving) return;
+  accountSaving = true;
+  accountSaveButton.disabled = accountChoosePicture.disabled = true;
   accountStatus.textContent = "";
   try {
-    await updateCurrentProfileName(accountNameInput.value);
+    await updateCurrentProfile(accountNameInput.value, pendingPhotoURL);
     setAccountDialogOpen(false);
   } catch (error) {
     console.error(error);
     accountStatus.textContent = readableError(error, error?.message || "Couldn’t save your profile.");
   } finally {
-    accountSaveButton.disabled = false;
+    accountSaving = false;
+    accountSaveButton.disabled = accountChoosePicture.disabled = false;
   }
 });
 
@@ -2717,7 +2924,21 @@ window.addEventListener("popstate", () => {
 showAuth("signUp");
 
 void authPersistenceReady.finally(() => {
-  onAuthStateChanged(auth, (user) => {
+  authGoogle.disabled = false;
+  onAuthStateChanged(auth, async (user) => {
+    if (user && pendingGoogleLink) {
+      const pending = pendingGoogleLink;
+      pendingGoogleLink = null;
+      if (pending.confirmed && user.email?.toLowerCase() === pending.email) {
+        try {
+          await linkWithCredential(user, pending.credential);
+        } catch {
+          toast("You’re signed in. Google couldn’t be connected this time.", "error");
+        }
+        if (auth.currentUser?.uid !== user.uid) return;
+      }
+    }
+    watchAccountPhoto(user);
     setPlaylistNotificationAccount(user);
     void activateUser(user);
   });

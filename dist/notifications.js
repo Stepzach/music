@@ -1,4 +1,4 @@
-import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261119-10";
+import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261209-google";
 
 const button = document.querySelector("#playlist-push-button");
 const status = document.querySelector("#playlist-push-status");
