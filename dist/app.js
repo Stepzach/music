@@ -155,6 +155,7 @@ const GITHUB_APP_URL = "https://stepzach.github.io/music/";
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 let pendingGoogleLink = null;
+let googleSignInAttempt = 0;
 
 if ("scrollRestoration" in window.history) {
   window.history.scrollRestoration = "manual";
@@ -2638,10 +2639,10 @@ async function activateUser(user) {
   }
 }
 
-function setAuthBusy(busy) {
+function setAuthBusy(busy, method = "password") {
   authSubmit.disabled = busy;
   authSwitch.disabled = busy;
-  authGoogle.disabled = busy;
+  authGoogle.disabled = busy && method !== "google";
 }
 
 authSwitch.addEventListener("click", () => {
@@ -2650,13 +2651,17 @@ authSwitch.addEventListener("click", () => {
 });
 
 authGoogle.addEventListener("click", async () => {
-  setAuthBusy(true);
+  const attempt = ++googleSignInAttempt;
+  const pendingMessage = "Choose an account in the Google window. Select Continue with Google again to reopen it.";
+  setAuthBusy(true, "google");
   pendingGoogleLink = null;
-  authStatus.textContent = "";
+  authStatus.textContent = pendingMessage;
   try {
     // Start the popup in the tap event, including on Safari/Home Screen.
     await signInWithPopup(auth, googleProvider);
   } catch (error) {
+    // The SDK cancels the previous popup when a new one opens.
+    if (attempt !== googleSignInAttempt) return;
     const email = error.customData?.email;
     if (error.code === "auth/account-exists-with-different-credential" && email) {
       const credential = GoogleAuthProvider.credentialFromError(error);
@@ -2674,7 +2679,10 @@ authGoogle.addEventListener("click", async () => {
       authStatus.textContent = readableError(error, "Couldn’t sign in with Google. Try again.");
     }
   } finally {
-    setAuthBusy(false);
+    if (attempt === googleSignInAttempt) {
+      if (authStatus.textContent === pendingMessage) authStatus.textContent = "";
+      setAuthBusy(false);
+    }
   }
 });
 
