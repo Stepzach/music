@@ -333,7 +333,7 @@ exports.notifyPrivatePlaylistShare = onDocumentCreated({
   const addition = extraCount ? ` and ${extraCount} more ${extraCount === 1 ? "song" : "songs"}` : "";
   const title = cleanText(playlist.get("name"), 60) || SITE_TITLE;
   const summary = `${cleanText(senderName, 40)} added “${songTitle}”${addition}`;
-  const noteText = typeof note === "string" ? cleanText(note, 280) : "";
+  const noteText = typeof note === "string" ? note.replace(/\s+/g, " ").trim().slice(0, 280) : "";
   const body = noteText ? `${summary} and said “${noteText}”` : `${summary}.`;
   const eventKey = digest(event.id);
   const members = await playlistRef.collection("members").get();
