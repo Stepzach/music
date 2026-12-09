@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-public-avatars" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-profile-controls" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -392,12 +392,11 @@
                       <i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit name</span>
                     </button>
                   </div>
-                  <button id="account-save" class="text-action compact account-save" type="submit" hidden>
-                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span>
-                  </button>
                 </div>
               </div>
-              <p class="account-email"><span>Email</span><strong id="account-email"></strong></p>
+              <button id="account-save" class="share-button account-save" type="submit" hidden>
+                <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span>
+              </button>
               <p id="account-status" class="form-status" aria-live="polite"></p>
             </form>
             <section class="settings-form profile-notifications" aria-labelledby="playlist-push-label">
@@ -424,6 +423,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-public-avatars"></script>
+    <script type="module" src="./app.js?v=20261209-profile-controls"></script>
   </body>
 </html>

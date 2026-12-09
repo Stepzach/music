@@ -284,6 +284,12 @@ html.is-route-loading.is-route-revealing .page-shell {
   fill: currentColor;
 }
 
+/* The exposed track is light in both themes, even when the thumb is dark. */
+.notification-toggle .theme-toggle-option {
+  color: #484844;
+  opacity: 1;
+}
+
 .theme-toggle[data-theme="light"] .theme-toggle-sun,
 .theme-toggle[data-theme="dark"] .theme-toggle-moon,
 .notification-toggle[aria-checked="false"] .notification-off,
@@ -1961,7 +1967,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
 }
 
 .invite-label,
-.account-email > span,
 .settings-form label > span,
 .account-form label > span {
   display: block;
@@ -2156,8 +2161,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
   box-shadow: none;
 }
 
-.account-edit-name,
-.account-save {
+.account-edit-name {
   display: inline-flex;
   min-height: 28px;
   flex: none;
@@ -2167,8 +2171,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
   text-decoration: none;
 }
 
-.account-edit-name span,
-.account-save span { text-decoration: underline; text-underline-offset: 2px; }
+.account-edit-name span { text-decoration: underline; text-underline-offset: 2px; }
 
 .account-edit-name i,
 .account-save i { font-size: 11px; }
@@ -2204,6 +2207,10 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .notification-toggle:disabled { cursor: default; opacity: .65; }
 .notification-toggle:disabled:active { transform: none; }
 
+@media (forced-colors: active) {
+  .notification-toggle .theme-toggle-thumb { border-color: ButtonText; }
+}
+
 #playlist-push-status { grid-column: 1 / -1; }
 
 #playlist-push-skeleton {
@@ -2217,23 +2224,12 @@ html[data-theme="dark"] .play-button { color: #151515; }
   @keyframes notification-pulse { to { opacity: .45; } }
 }
 
-.account-email {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-}
-
-.account-email > span { margin: 0; }
-
-.account-email strong {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.account-save {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .account-sign-out {

@@ -84,7 +84,6 @@ const closeAccountDialog = $("#close-account-dialog");
 const accountForm = $("#account-form");
 const accountNameInput = $("#account-name");
 const accountEditName = $("#account-edit-name");
-const accountEmail = $("#account-email");
 const accountSaveButton = $("#account-save");
 const accountStatus = $("#account-status");
 const accountSignOut = $("#account-sign-out");
@@ -1360,7 +1359,6 @@ function updateAccountLabels() {
   guestProfileGate.hidden = isReady;
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
   accountTrigger.title = name || "Profile";
-  accountEmail.textContent = cleanText(state.user?.email, 160) || "No email saved";
   renderAccountPictures();
 }
 
