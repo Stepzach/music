@@ -1,6 +1,7 @@
 import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261209-google";
 
 const button = document.querySelector("#playlist-push-button");
+const retryButton = document.querySelector("#playlist-push-retry");
 const skeleton = document.querySelector("#playlist-push-skeleton");
 const status = document.querySelector("#playlist-push-status");
 const invitation = document.querySelector("#push-invitation");
@@ -32,11 +33,17 @@ function unavailableMessage() {
 function display(session, action, message) {
   if (session !== device) return;
   session.action = action;
-  const labels = { enable: "Turn on notifications", disable: "Turn off notifications", retry: "Try again" };
+  const isOn = action === "disable" || action === "disabling";
+  const changing = action === "enabling" || action === "disabling";
+  const unavailable = action === "unavailable";
   skeleton.hidden = action !== "loading";
-  button.hidden = !labels[action];
-  button.disabled = button.hidden;
-  button.textContent = labels[action] || "Turn on notifications";
+  retryButton.hidden = action !== "retry";
+  button.hidden = !(isOn || changing || action === "enable" || unavailable);
+  button.disabled = button.hidden || unavailable;
+  button.setAttribute("aria-disabled", String(button.disabled || changing));
+  button.setAttribute("aria-busy", String(changing));
+  button.setAttribute("aria-checked", String(isOn));
+  button.title = unavailable ? "Notifications unavailable" : isOn ? "Turn off notifications" : "Turn on notifications";
   status.textContent = message;
 }
 
@@ -138,12 +145,12 @@ async function saveSubscription(session, subscription, id) {
   await cache.put(ownerUrl, new Response(JSON.stringify({ uid: session.uid, id })));
 }
 
-const onMessage = "On for this device. You’ll get an alert when someone adds music to one of your private playlists.";
+const onMessage = "On for new songs in your private playlists.";
 
 function reportError(session) {
   if (!isCurrent(session)) return;
   if (Notification.permission === "denied") {
-    display(session, "", "Notifications are blocked. Allow them for Resonance in your device or browser settings, then reopen your profile.");
+    display(session, "unavailable", "Notifications are blocked. Allow them in your device or browser settings, then reopen your profile.");
   } else {
     display(session, "retry", "Couldn’t finish notification setup. Check your connection and try again.");
   }
@@ -151,7 +158,7 @@ function reportError(session) {
 
 async function prepare(session) {
   const unavailable = unavailableMessage();
-  if (unavailable) return display(session, "", unavailable);
+  if (unavailable) return display(session, "unavailable", unavailable);
   display(session, "loading", "Checking notifications on this device…");
   await transition;
   if (!isCurrent(session)) return;
@@ -167,7 +174,7 @@ async function prepare(session) {
   try {
     key = await withTimeout(loadKey());
   } catch {
-    const action = owner?.uid === session.uid && subscription ? "disable" : "retry";
+    const action = owner?.uid === session.uid && subscription && Notification.permission === "granted" ? "disable" : "retry";
     display(session, action, "The notification server is unavailable. Try again later.");
     return;
   }
@@ -192,7 +199,7 @@ async function prepare(session) {
     return;
   }
   if (owner || subscription) await forgetDevice(owner, registration);
-  display(session, "enable", "Get an alert on this device when someone adds a song to one of your private playlists.");
+  display(session, "enable", "Get alerts for new songs in your private playlists.");
 }
 
 function run(session, operation) {
@@ -274,7 +281,7 @@ function enableNotifications(session) {
       userVisibleOnly: true,
       applicationServerKey: session.key,
     });
-    display(session, "loading", "Waiting for this device…");
+    display(session, "enabling", "Waiting for this device…");
     const subscription = await subscriptionRequest;
     const id = await subscriptionId(subscription.endpoint);
     await saveSubscription(session, subscription, id);
@@ -287,14 +294,17 @@ button.addEventListener("click", () => {
   if (!session || !isCurrent(session) || session.pending) return;
   const action = session.action;
   if (action === "enable") return void enableNotifications(session);
-  if (action === "retry") return void refreshPlaylistNotifications();
   if (action === "disable") {
     void run(session, async () => {
-      display(session, "loading", "Turning off notifications…");
+      display(session, "disabling", "Turning off notifications…");
       await forgetDevice(await getOwner(), await installedRegistration());
       display(session, session.key ? "enable" : "retry", "Off for this device.");
     });
   }
+});
+
+retryButton.addEventListener("click", () => {
+  if (device?.action === "retry" && isCurrent(device)) void refreshPlaylistNotifications();
 });
 
 invitationDismiss.addEventListener("click", () => invitation.close());

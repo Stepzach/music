@@ -31,7 +31,7 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261209-skeleton";
+} from "./notifications.js?v=20261209-profile";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 
@@ -82,6 +82,7 @@ const accountDialog = $("#account-dialog");
 const closeAccountDialog = $("#close-account-dialog");
 const accountForm = $("#account-form");
 const accountNameInput = $("#account-name");
+const accountEditName = $("#account-edit-name");
 const accountEmail = $("#account-email");
 const accountSaveButton = $("#account-save");
 const accountStatus = $("#account-status");
@@ -204,10 +205,7 @@ const deezerPreviewRequests = new Map();
 const appleUrlCache = new Map();
 const appleUrlRequests = new Map();
 let accountPhotoURL = "";
-let pendingPhotoURL = "";
-let photoSelection = 0;
 let stopAccountPhoto = null;
-let accountSaving = false;
 let feedPreviewRefreshTimer = 0;
 let themeBoundaryTimer = 0;
 const playlistMetadataUnsubscribers = new Map();
@@ -1332,16 +1330,13 @@ function updateAccountLabels() {
 function renderAccountPictures() {
   const name = state.profile?.displayName || state.user?.displayName || "";
   accountTrigger.replaceChildren(createAvatar(name, accountPhotoURL));
-  const preview = pendingPhotoURL || accountPhotoURL;
-  accountPicturePreview.replaceChildren(createAvatar(name, preview));
-  accountChoosePicture.textContent = preview ? "Change picture" : "Add picture";
+  accountPicturePreview.replaceChildren(createAvatar(name, accountPhotoURL));
 }
 
 function watchAccountPhoto(user) {
   stopAccountPhoto?.();
   stopAccountPhoto = null;
-  pendingPhotoURL = "";
-  photoSelection++;
+  setAccountBusy(false);
   const googleAccount = user?.providerData.find((account) => account.providerId === "google.com");
   const googlePhoto = safeAvatarURL(googleAccount?.photoURL);
   accountPhotoURL = googlePhoto;
@@ -2477,16 +2472,33 @@ function setPlaylistSettingsOpen(open) {
   if (playlistSettingsDialog.open) playlistSettingsDialog.close();
 }
 
+function setAccountBusy(busy) {
+  accountEditName.disabled = busy;
+  accountChoosePicture.disabled = busy;
+  accountSaveButton.disabled = busy;
+  accountNameInput.disabled = busy;
+}
+
+function setNameEditing(editing) {
+  accountNameInput.readOnly = !editing;
+  accountNameInput.tabIndex = editing ? 0 : -1;
+  accountEditName.hidden = editing;
+  accountSaveButton.hidden = !editing;
+  if (editing) {
+    accountNameInput.focus();
+    accountNameInput.select();
+  } else {
+    accountNameInput.value = cleanText(state.profile?.displayName, 10);
+  }
+}
+
 function setAccountDialogOpen(open) {
-  accountStatus.textContent = "";
   if (open) {
     if (!state.user || !state.profile) return;
-    pendingPhotoURL = "";
-    photoSelection++;
+    if (!accountSaveButton.disabled) accountStatus.textContent = "";
     accountPictureFile.value = "";
-    accountSaveButton.disabled = accountSaving;
     renderAccountPictures();
-    accountNameInput.value = cleanText(state.profile.displayName, 10);
+    setNameEditing(false);
     accountEmail.textContent = cleanText(state.user.email, 160) || "No email saved";
     if (!accountDialog.open) accountDialog.showModal();
     void refreshPlaylistNotifications();
@@ -2522,32 +2534,17 @@ async function prepareProfilePicture(file) {
   }
 }
 
-async function updateCurrentProfile(name, photoURL) {
-  const user = state.user;
-  if (!user || !state.profile) throw new Error("Sign in first.");
+async function updateAccountName(user, name) {
   const displayName = cleanText(name, 10);
   if (!displayName) throw new Error("Add the name you’d like to use.");
-  const nameChanged = displayName !== state.profile.displayName;
-  if (nameChanged || photoURL) {
-    const batch = writeBatch(db);
-    if (nameChanged) {
-      batch.set(doc(db, "profiles", user.uid), { displayName, updatedAt: serverTimestamp() }, { merge: true });
-    }
-    if (photoURL) batch.set(doc(db, "avatars", user.uid), { photoURL });
-    await batch.commit();
+  if (displayName !== state.profile.displayName) {
+    await setDoc(doc(db, "profiles", user.uid), { displayName, updatedAt: serverTimestamp() }, { merge: true });
   }
-  if (auth.currentUser?.uid !== user.uid) return;
-  if (photoURL) {
-    accountPhotoURL = photoURL;
-    refreshPlaylistAvatar(user.uid);
-  }
-  if (displayName !== user.displayName) await updateProfile(user, { displayName });
-  if (auth.currentUser?.uid !== user.uid) return;
-
+  if (auth.currentUser !== user) return;
   state.profile = { ...state.profile, displayName };
-  updateAccountLabels();
   renderHome();
   renderPlaylistDetails();
+  if (displayName !== user.displayName) await updateProfile(user, { displayName });
 }
 
 async function renameActivePlaylist(name) {
@@ -2838,42 +2835,54 @@ async function handleSignOut() {
 accountTrigger.addEventListener("click", () => setAccountDialogOpen(true));
 closeAccountDialog.addEventListener("click", () => setAccountDialogOpen(false));
 accountSignOut.addEventListener("click", handleSignOut);
+accountEditName.addEventListener("click", () => {
+  accountStatus.textContent = "";
+  setNameEditing(true);
+});
 accountChoosePicture.addEventListener("click", () => accountPictureFile.click());
 accountPictureFile.addEventListener("change", async () => {
   const file = accountPictureFile.files[0];
-  if (!file) return;
-  const selection = ++photoSelection;
+  const user = auth.currentUser;
+  if (!file || !user || !state.profile || accountChoosePicture.disabled) return;
   accountPictureFile.value = "";
-  accountSaveButton.disabled = true;
-  accountStatus.textContent = "Preparing picture…";
+  setAccountBusy(true);
+  accountStatus.textContent = "Saving photo…";
   try {
-    const photo = await prepareProfilePicture(file);
-    if (selection !== photoSelection || !accountDialog.open) return;
-    pendingPhotoURL = photo;
-    renderAccountPictures();
-    accountStatus.textContent = "";
+    const photoURL = await prepareProfilePicture(file);
+    if (auth.currentUser !== user) return;
+    await setDoc(doc(db, "avatars", user.uid), { photoURL });
+    if (auth.currentUser === user) accountStatus.textContent = "";
   } catch (error) {
-    if (selection === photoSelection) accountStatus.textContent = error.message;
+    if (auth.currentUser !== user) return;
+    const message = readableError(error, error?.message || "Couldn’t save your photo. Try again.");
+    if (accountDialog.open) accountStatus.textContent = message;
+    else toast(message, "error");
   } finally {
-    if (selection === photoSelection) accountSaveButton.disabled = accountSaving;
+    if (auth.currentUser === user) setAccountBusy(false);
   }
 });
 
 accountForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (accountSaveButton.disabled || accountSaving) return;
-  accountSaving = true;
-  accountSaveButton.disabled = accountChoosePicture.disabled = true;
-  accountStatus.textContent = "";
+  const user = auth.currentUser;
+  if (!user || !state.profile || accountNameInput.readOnly || accountSaveButton.disabled) return;
+  setAccountBusy(true);
+  accountStatus.textContent = "Saving name…";
   try {
-    await updateCurrentProfile(accountNameInput.value, pendingPhotoURL);
-    setAccountDialogOpen(false);
+    await updateAccountName(user, accountNameInput.value);
+    if (auth.currentUser !== user) return;
+    setNameEditing(false);
+    accountStatus.textContent = "";
   } catch (error) {
-    console.error(error);
-    accountStatus.textContent = readableError(error, error?.message || "Couldn’t save your profile.");
+    if (auth.currentUser !== user) return;
+    const message = readableError(error, error?.message || "Couldn’t save your name. Try again.");
+    if (accountDialog.open) accountStatus.textContent = message;
+    else toast(message, "error");
   } finally {
-    accountSaving = false;
-    accountSaveButton.disabled = accountChoosePicture.disabled = false;
+    if (auth.currentUser === user) {
+      setAccountBusy(false);
+      if (accountDialog.open && accountNameInput.readOnly) accountEditName.focus();
+    }
   }
 });
 

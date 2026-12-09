@@ -247,7 +247,8 @@ html.is-route-loading.is-route-revealing .page-shell {
   transition: inset-inline-start .22s cubic-bezier(.22, .61, .36, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
-.theme-toggle[data-theme="dark"] .theme-toggle-thumb {
+.theme-toggle[data-theme="dark"] .theme-toggle-thumb,
+.notification-toggle[aria-checked="true"] .theme-toggle-thumb {
   inset-inline-start: calc(100% - var(--thumb-inset) - var(--thumb-size));
 }
 
@@ -284,7 +285,9 @@ html.is-route-loading.is-route-revealing .page-shell {
 }
 
 .theme-toggle[data-theme="light"] .theme-toggle-sun,
-.theme-toggle[data-theme="dark"] .theme-toggle-moon {
+.theme-toggle[data-theme="dark"] .theme-toggle-moon,
+.notification-toggle[aria-checked="false"] .notification-off,
+.notification-toggle[aria-checked="true"] .notification-on {
   color: var(--ink);
   opacity: 1;
 }
@@ -2038,13 +2041,130 @@ html[data-theme="dark"] .play-button { color: #151515; }
   box-shadow: 0 0 0 3px rgba(21,21,21,.06);
 }
 
-.settings-form .share-button,
-.account-form .share-button { width: 100%; }
+.settings-form .share-button { width: 100%; }
 
-.settings-form .form-status,
-.account-form .form-status { margin-top: -5px; }
+.settings-form .form-status { margin-top: -5px; }
 
-#playlist-push-status { min-height: 2.8em; }
+.settings-form + .playlist-delete-action { margin-top: 9px; }
+
+.account-form {
+  gap: 10px;
+  margin: 13px 0 0;
+}
+
+.account-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.account-picture {
+  --avatar-size: 44px;
+  position: relative;
+  margin: 1px 3px 3px 0;
+}
+
+.profile-trigger .avatar { --avatar-size: 29px; }
+
+#account-picture-preview { display: flex; }
+
+.account-photo-edit {
+  position: absolute;
+  inset-inline-end: -5px;
+  bottom: -4px;
+  display: grid;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.account-photo-edit:hover { color: var(--ink); }
+
+.account-name-group { min-width: 0; }
+
+.account-name-group > label {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.account-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#account-name {
+  min-width: 0;
+  height: 31px;
+  padding: 0 7px;
+}
+
+#account-name:read-only {
+  padding-inline-start: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.account-edit-name,
+.account-save {
+  display: inline-flex;
+  min-height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.account-edit-name span,
+.account-save span { text-decoration: underline; text-underline-offset: 2px; }
+
+.account-edit-name i,
+.account-save i { font-size: 11px; }
+
+.account-form button:disabled { opacity: .55; cursor: wait; }
+
+.account-dialog .form-status {
+  min-height: 0;
+  margin: 0;
+}
+
+.account-dialog .form-status:empty { display: none; }
+
+.profile-notifications {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+#playlist-push-label {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+#playlist-push-button,
+#playlist-push-skeleton,
+#playlist-push-retry { grid-area: 1 / 2; justify-self: end; }
+
+.notification-toggle:disabled { cursor: default; opacity: .65; }
+.notification-toggle:disabled:active { transform: none; }
+
+#playlist-push-status { grid-column: 1 / -1; }
 
 #playlist-push-skeleton {
   background: var(--line);
@@ -2057,15 +2177,15 @@ html[data-theme="dark"] .play-button { color: #151515; }
   @keyframes notification-pulse { to { opacity: .45; } }
 }
 
-.settings-form + .playlist-delete-action { margin-top: 9px; }
-
 .account-email {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
   margin: 0;
 }
 
-.account-email > span { margin-top: 0; }
+.account-email > span { margin: 0; }
 
 .account-email strong {
   overflow: hidden;
@@ -2075,17 +2195,6 @@ html[data-theme="dark"] .play-button { color: #151515; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.profile-trigger .avatar { --avatar-size: 29px; }
-
-.account-picture {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  --avatar-size: 56px;
-}
-
-#account-picture-preview { display: flex; }
 
 .account-sign-out {
   width: 100%;
