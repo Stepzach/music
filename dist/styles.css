@@ -222,33 +222,33 @@ html.is-route-loading.is-route-revealing .page-shell {
 .profile-trigger:active { transform: scale(.92); }
 
 .theme-toggle-track {
+  --thumb-size: 26px;
+  --thumb-inset: 1px;
   position: relative;
   display: grid;
   width: 100%;
   height: 100%;
-  padding: 1px;
-  grid-template-columns: repeat(2, 26px);
-  column-gap: 6px;
+  padding: var(--thumb-inset);
+  grid-template-columns: repeat(2, var(--thumb-size));
+  justify-content: space-between;
 }
 
 .theme-toggle-thumb {
   position: absolute;
   z-index: 0;
-  top: 1px;
-  left: 1px;
-  width: 26px;
-  height: 26px;
+  top: var(--thumb-inset);
+  inset-inline-start: var(--thumb-inset);
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
-  transform: translateX(0);
-  transition: transform .22s cubic-bezier(.22, .61, .36, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease;
-  will-change: transform;
+  transition: inset-inline-start .22s cubic-bezier(.22, .61, .36, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
 .theme-toggle[data-theme="dark"] .theme-toggle-thumb {
-  transform: translateX(32px);
+  inset-inline-start: calc(100% - var(--thumb-inset) - var(--thumb-size));
 }
 
 .theme-toggle-option {
@@ -261,8 +261,8 @@ html.is-route-loading.is-route-revealing .page-shell {
   border-radius: 50%;
   color: var(--muted);
   font-size: 14px;
-  width: 26px;
-  height: 26px;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   padding: 0;
   opacity: .58;
   transition: color .18s ease, opacity .18s ease;
@@ -1618,9 +1618,19 @@ html[data-theme="dark"] .play-button { color: #151515; }
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
+
+.playlist-members-summary:hover { color: var(--ink); }
+.playlist-members-summary:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
 
 .invite-people,
 .leave-playlist,
@@ -1851,10 +1861,10 @@ html[data-theme="dark"] .play-button { color: #151515; }
 }
 
 .member-contribution-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
   padding: 9px 1px;
   border-bottom: 1px solid var(--line);
 }
@@ -1979,6 +1989,19 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .settings-form .form-status,
 .account-form .form-status { margin-top: -5px; }
+
+#playlist-push-status { min-height: 2.8em; }
+
+#playlist-push-skeleton {
+  background: var(--line);
+  border-color: transparent;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #playlist-push-skeleton { animation: notification-pulse 1.4s ease-in-out infinite alternate; }
+  @keyframes notification-pulse { to { opacity: .45; } }
+}
 
 .settings-form + .playlist-delete-action { margin-top: 9px; }
 

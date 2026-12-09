@@ -1,6 +1,7 @@
 import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261209-google";
 
 const button = document.querySelector("#playlist-push-button");
+const skeleton = document.querySelector("#playlist-push-skeleton");
 const status = document.querySelector("#playlist-push-status");
 const invitation = document.querySelector("#push-invitation");
 const invitationCopy = document.querySelector("#push-invitation-copy");
@@ -32,6 +33,7 @@ function display(session, action, message) {
   if (session !== device) return;
   session.action = action;
   const labels = { enable: "Turn on notifications", disable: "Turn off notifications", retry: "Try again" };
+  skeleton.hidden = action !== "loading";
   button.hidden = !labels[action];
   button.disabled = button.hidden;
   button.textContent = labels[action] || "Turn on notifications";
@@ -150,7 +152,7 @@ function reportError(session) {
 async function prepare(session) {
   const unavailable = unavailableMessage();
   if (unavailable) return display(session, "", unavailable);
-  display(session, "", "Checking notifications on this device…");
+  display(session, "loading", "Checking notifications on this device…");
   await transition;
   if (!isCurrent(session)) return;
   const registration = await withTimeout(prepareWorker());
@@ -272,7 +274,7 @@ function enableNotifications(session) {
       userVisibleOnly: true,
       applicationServerKey: session.key,
     });
-    display(session, "", "Waiting for this device…");
+    display(session, "loading", "Waiting for this device…");
     const subscription = await subscriptionRequest;
     const id = await subscriptionId(subscription.endpoint);
     await saveSubscription(session, subscription, id);
@@ -288,7 +290,7 @@ button.addEventListener("click", () => {
   if (action === "retry") return void refreshPlaylistNotifications();
   if (action === "disable") {
     void run(session, async () => {
-      display(session, "", "Turning off notifications…");
+      display(session, "loading", "Turning off notifications…");
       await forgetDevice(await getOwner(), await installedRegistration());
       display(session, session.key ? "enable" : "retry", "Off for this device.");
     });

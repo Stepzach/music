@@ -31,7 +31,7 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261209-profiles";
+} from "./notifications.js?v=20261209-skeleton";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 
@@ -209,7 +209,7 @@ const playlistSongTotalRequests = new Map();
 const playlistSongTotals = new Map();
 const playlistArtworkPreviews = new Map();
 const playlistOwnerNameRequests = new Map();
-const feedAvatars = new Map();
+const playlistAvatars = new Map();
 
 function automaticTheme(now = new Date()) {
   const hour = now.getHours();
@@ -1068,32 +1068,46 @@ audio.addEventListener("error", () => {
   updatePlaybackUI();
 });
 
-function setFeedAvatar(uid, photoURL) {
-  const entry = feedAvatars.get(uid);
-  if (!entry) return;
-  const source = safeAvatarURL(photoURL);
-  if (source === entry.photoURL) return;
-  entry.photoURL = source;
-  for (const author of feedList.querySelectorAll(`.share-author[data-uid="${CSS.escape(uid)}"]`)) {
-    author.firstElementChild.replaceWith(createAvatar(author.dataset.name, source));
+function createPlaylistAvatar(uid, name) {
+  const photo = uid && uid === state.user?.uid ? accountPhotoURL : playlistAvatars.get(uid)?.photoURL;
+  const avatar = createAvatar(name, photo);
+  if (uid) {
+    avatar.dataset.avatarUid = uid;
+    avatar.dataset.avatarName = name || "";
+  }
+  return avatar;
+}
+
+function refreshPlaylistAvatar(uid) {
+  const selector = `[data-avatar-uid="${CSS.escape(uid)}"]`;
+  for (const container of [feedList, memberDialogList]) {
+    for (const avatar of container.querySelectorAll(selector)) {
+      avatar.replaceWith(createPlaylistAvatar(uid, avatar.dataset.avatarName));
+    }
   }
 }
 
-function syncFeedAvatars() {
-  const senders = new Set(state.shares.map(share => share.senderUid)
-    .filter(uid => typeof uid === "string" && uid.length > 0 && uid.length <= 128 && !uid.includes("/")));
-  for (const [uid, entry] of feedAvatars) {
-    if (!senders.has(uid)) {
+function syncPlaylistAvatars() {
+  const ids = state.shares.map(share => share.senderUid);
+  ids.push(state.activePlaylist?.ownerUid);
+  const contributors = new Set(ids.filter(uid => typeof uid === "string" && uid.length > 0 &&
+    uid.length <= 128 && !uid.includes("/") && uid !== state.user?.uid));
+  for (const [uid, entry] of playlistAvatars) {
+    if (!contributors.has(uid)) {
       entry.unsubscribe();
-      feedAvatars.delete(uid);
+      playlistAvatars.delete(uid);
     }
   }
-  for (const uid of senders) {
-    if (feedAvatars.has(uid)) continue;
+  for (const uid of contributors) {
+    if (playlistAvatars.has(uid)) continue;
     const entry = { photoURL: "", unsubscribe: null };
-    feedAvatars.set(uid, entry);
+    playlistAvatars.set(uid, entry);
     entry.unsubscribe = onSnapshot(doc(db, "avatars", uid), snapshot => {
-      if (feedAvatars.get(uid) === entry) setFeedAvatar(uid, snapshot.data()?.photoURL);
+      if (playlistAvatars.get(uid) !== entry) return;
+      const photo = safeAvatarURL(snapshot.data()?.photoURL);
+      if (entry.photoURL === photo) return;
+      entry.photoURL = photo;
+      refreshPlaylistAvatar(uid);
     }, error => console.error("Could not load a playlist avatar.", error));
   }
 }
@@ -1107,14 +1121,12 @@ function renderShare(share) {
 
   const meta = createElement("div", "shared-meta share-meta");
   const author = createElement("div", "share-author");
-  author.dataset.uid = share.senderUid || "";
-  author.dataset.name = cleanText(share.senderName, 40);
   const metaCopy = createElement("span", "share-meta-copy");
   metaCopy.append(
     createElement("b", "", nameWithYou(share.senderName, share.senderUid)),
     createElement("span", "share-time", relativeTime(share.createdAt))
   );
-  author.append(createAvatar(author.dataset.name, feedAvatars.get(share.senderUid)?.photoURL), metaCopy);
+  author.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)), metaCopy);
   meta.append(author);
   const note = cleanText(share.note, 280);
   if (note) meta.append(createElement("p", "note", `“${note}”`));
@@ -1325,7 +1337,11 @@ function watchAccountPhoto(user) {
   let seeding = false;
   stopAccountPhoto = onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => {
     if (auth.currentUser?.uid !== user.uid) return;
-    accountPhotoURL = safeAvatarURL(snapshot.data()?.photoURL) || googlePhoto;
+    const photo = safeAvatarURL(snapshot.data()?.photoURL) || googlePhoto;
+    if (photo !== accountPhotoURL) {
+      accountPhotoURL = photo;
+      refreshPlaylistAvatar(user.uid);
+    }
     renderAccountPictures();
     if (snapshot.exists() || snapshot.metadata.fromCache || !googlePhoto || seeding) return;
     seeding = true;
@@ -1383,8 +1399,6 @@ function clearFeedSubscription() {
   state.feedGeneration += 1;
   if (state.feedUnsubscribe) state.feedUnsubscribe();
   state.feedUnsubscribe = null;
-  for (const entry of feedAvatars.values()) entry.unsubscribe();
-  feedAvatars.clear();
 }
 
 function clearMembershipSubscription() {
@@ -1402,6 +1416,8 @@ function clearCommunitySubscription() {
 
 function clearPlaylistSubscriptions() {
   clearFeedSubscription();
+  for (const entry of playlistAvatars.values()) entry.unsubscribe();
+  playlistAvatars.clear();
   if (state.memberUnsubscribe) state.memberUnsubscribe();
   if (state.playlistUnsubscribe) state.playlistUnsubscribe();
   state.memberUnsubscribe = null;
@@ -1776,6 +1792,7 @@ function renderMemberDialog() {
     contributors.forEach((contributor) => {
       const row = createElement("li", "member-contribution-row");
       row.append(
+        createPlaylistAvatar(contributor.id, contributor.name),
         createElement("span", "member-contribution-name", nameWithYou(contributor.name, contributor.id)),
         createElement("span", "member-contribution-count", songCountLabel(contributor.songCount))
       );
@@ -1816,6 +1833,8 @@ function memberNames() {
 
 function renderPlaylistDetails() {
   if (!state.activePlaylist) return;
+  syncPlaylistAvatars();
+  if (memberDialog.open) renderMemberDialog();
   const names = memberNames();
   const isMember = isActivePlaylistMember();
   const isPublic = isPublicPlaylist(state.activePlaylist);
@@ -1826,18 +1845,13 @@ function renderPlaylistDetails() {
     playlistMembersSummary.append(document.createTextNode(names.slice(0, 2).join(", ")));
     if (names.length > 2) {
       playlistMembersSummary.append(document.createTextNode(", "));
-      const overflow = createElement("button", "member-overflow", `+${names.length - 2}`);
-      overflow.type = "button";
-      overflow.setAttribute("aria-label", `Show people and song contributions for ${names.length} people in this playlist`);
-      overflow.addEventListener("click", () => {
-        renderMemberDialog();
-        if (!memberDialog.open) memberDialog.showModal();
-      });
-      playlistMembersSummary.append(overflow);
+      playlistMembersSummary.append(createElement("span", "member-overflow", `+${names.length - 2}`));
     }
   } else if (isPublic) {
     playlistMembersSummary.textContent = `Created by ${nameWithYou(ownerNameForPlaylist(state.activePlaylist), state.activePlaylist.ownerUid)}`;
   }
+  playlistMembersSummary.hidden = !playlistMembersSummary.textContent;
+  playlistMembersSummary.setAttribute("aria-label", `${playlistMembersSummary.textContent}. Show playlist contributors`);
 
   const code = cleanText(state.activePlaylist?.inviteCode, 4);
   invitePeople.hidden = !isMember;
@@ -1920,13 +1934,11 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     // songs into the newly active playlist.
     if (generation !== state.feedGeneration) return;
     state.shares = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
-    syncFeedAvatars();
     const tracks = playlistTracks(state.shares);
     playlistSongTotals.set(playlistId, tracks.length);
     playlistArtworkPreviews.set(playlistId, tracks.slice(0, 4));
     renderPlaylistMastheadArtwork();
     renderPlaylistDetails();
-    if (memberDialog.open) renderMemberDialog();
     renderFeed();
     if (shareToReveal) {
       const article = document.getElementById(`share-${shareToReveal}`);
@@ -2473,7 +2485,7 @@ async function updateCurrentProfile(name, photoURL) {
   if (auth.currentUser?.uid !== user.uid) return;
   if (photoURL) {
     accountPhotoURL = photoURL;
-    setFeedAvatar(user.uid, photoURL);
+    refreshPlaylistAvatar(user.uid);
   }
   if (displayName !== user.displayName) await updateProfile(user, { displayName });
   if (auth.currentUser?.uid !== user.uid) return;
@@ -2917,6 +2929,10 @@ joinPublicPlaylistButton.addEventListener("click", () => {
   void joinActivePublicPlaylist();
 });
 
+playlistMembersSummary.addEventListener("click", () => {
+  renderMemberDialog();
+  if (!memberDialog.open) memberDialog.showModal();
+});
 closeMemberDialog.addEventListener("click", () => memberDialog.close());
 
 window.addEventListener("popstate", () => {

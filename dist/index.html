@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-profiles" />
+    <link rel="stylesheet" href="./styles.css?v=20261209-contributors" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -186,7 +186,7 @@
       <section id="playlist-view" class="app-view playlist-view" aria-label="Shared playlist" hidden>
         <div class="playlist-details" aria-label="Playlist details">
           <div class="playlist-members">
-            <div id="playlist-members-summary" class="playlist-members-summary" aria-live="polite"></div>
+            <button id="playlist-members-summary" class="playlist-members-summary" type="button" aria-haspopup="dialog" aria-controls="member-dialog" hidden></button>
             <button id="invite-people" class="invite-people" type="button" aria-label="Invite friends">
               <span class="invite-symbol" aria-hidden="true">+</span>
               <span class="member-action-long">Invite friends</span>
@@ -372,6 +372,7 @@
         <section class="settings-form" aria-label="Private playlist notifications">
           <p class="account-email"><span>Playlist notifications</span></p>
           <p id="playlist-push-status" class="form-status" role="status"></p>
+          <span id="playlist-push-skeleton" class="share-button" aria-hidden="true" hidden></span>
           <button id="playlist-push-button" class="share-button" type="button" hidden>Turn on notifications</button>
         </section>
         <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
@@ -380,6 +381,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-profiles-2"></script>
+    <script type="module" src="./app.js?v=20261209-contributors"></script>
   </body>
 </html>
