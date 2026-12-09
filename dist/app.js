@@ -3025,17 +3025,19 @@ showJoinPlaylist.addEventListener("click", () => {
   showHomePanel(joinPlaylistForm.hidden ? "join" : null);
 });
 
-closeCreatePlaylist.addEventListener("click", () => {
-  createPlaylistForm.reset();
+function dismissHomePanel(form, opener) {
+  if (playlistRouteCode()) {
+    // An invite lookup may still be in flight when the visitor dismisses it.
+    state.routeRequest += 1;
+    clearPlaylistRoute({ replace: true });
+  }
   showHomePanel(null);
-  showCreatePlaylist.focus();
-});
+  opener.focus({ preventScroll: true });
+  form.reset();
+}
 
-closeJoinPlaylist.addEventListener("click", () => {
-  joinPlaylistForm.reset();
-  showHomePanel(null);
-  showJoinPlaylist.focus();
-});
+closeCreatePlaylist.addEventListener("click", () => dismissHomePanel(createPlaylistForm, showCreatePlaylist));
+closeJoinPlaylist.addEventListener("click", () => dismissHomePanel(joinPlaylistForm, showJoinPlaylist));
 
 joinCodeInput.addEventListener("input", () => {
   joinCodeInput.value = joinCodeInput.value.replace(/\D/g, "").slice(0, 4);

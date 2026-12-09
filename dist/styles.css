@@ -1455,6 +1455,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .inline-form-heading {
   position: relative;
+  z-index: 1;
   display: flex;
   min-height: 28px;
   grid-column: 1 / -1;
@@ -1468,26 +1469,38 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .inline-form-close {
   position: absolute;
-  right: 0;
+  right: -9px;
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   place-items: center;
-  border: 1px solid var(--quiet-control-border);
+  border: 0;
   border-radius: 50%;
-  background: var(--quiet-control);
+  background: transparent;
   color: #151515;
   cursor: pointer;
+  touch-action: manipulation;
   font-family: Arial, sans-serif;
   font-size: 18px;
   font-weight: 400;
   line-height: 1;
+}
+
+.inline-form-close span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid var(--quiet-control-border);
+  border-radius: 50%;
+  background: var(--quiet-control);
+  pointer-events: none;
   transition: transform .16s ease, background .16s ease, border-color .16s ease;
 }
 
-.inline-form-close:hover { border-color: var(--muted); background: var(--quiet-control-hover); }
-.inline-form-close:active { transform: scale(.92); }
+.inline-form-close:hover span { border-color: var(--muted); background: var(--quiet-control-hover); }
+.inline-form-close:active span { transform: scale(.92); }
 
 .create-playlist-form .playlist-fields { grid-template-columns: minmax(0, 1fr); }
 
