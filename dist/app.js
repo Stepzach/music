@@ -58,7 +58,7 @@ const pageBeforeFloor = $(".page-before-floor");
 const masthead = $(".masthead");
 const mastheadTitle = $("#masthead-title");
 const mastheadTagline = $("#masthead-tagline");
-const mastheadDancers = masthead.querySelectorAll(".playlist-masthead-dancer");
+const mastheadDancers = masthead.getElementsByClassName("playlist-masthead-dancer");
 const homeDancerSources = Array.from(mastheadDancers, (image) => image.getAttribute("src"));
 const authDialog = $("#auth-dialog");
 const homeView = $("#home-view");
@@ -1372,6 +1372,19 @@ function playlistDancerSrc(id) {
   return `./assets/${sheet}#dancer-${id}`;
 }
 
+function showDancer(image, src) {
+  if (image.getAttribute("src") === src) return image;
+  // Two dancers can come from different fragments of the same SVG. Give
+  // each selection a fresh image so the browser paints the selected figure.
+  const portrait = new Image();
+  portrait.alt = image.alt;
+  portrait.className = image.className;
+  if (image.loading) portrait.loading = image.loading;
+  portrait.src = src;
+  image.replaceWith(portrait);
+  return portrait;
+}
+
 function renderMasthead() {
   const playlistName = state.activePlaylist?.playlistName || "";
   let dancerSources = homeDancerSources;
@@ -1384,9 +1397,7 @@ function renderMasthead() {
     pageBeforeFloor.style.removeProperty("--playlist-hue-top");
     pageBeforeFloor.style.removeProperty("--playlist-hue-bottom");
   }
-  mastheadDancers.forEach((image, index) => {
-    if (image.getAttribute("src") !== dancerSources[index]) image.src = dancerSources[index];
-  });
+  dancerSources.forEach((src, index) => showDancer(mastheadDancers[index], src));
   masthead.classList.toggle("is-playlist", Boolean(playlistName));
   mastheadTitle.textContent = playlistName || SITE_TITLE;
   mastheadTagline.hidden = Boolean(playlistName);
@@ -2703,16 +2714,7 @@ function refreshAppearancePreview() {
   }
   const slot = Number(appearanceDancerSlot.value);
   appearancePreview.querySelectorAll("img").forEach((img, index) => {
-    const id = appearanceDraft.dancers[index];
-    let portrait = img;
-    if (img.getAttribute("src") !== playlistDancerSrc(id)) {
-      // Start with the chosen thumbnail so the image never has to repaint a
-      // different fragment of the same SVG on an existing image element.
-      const thumbnail = appearanceDancerChoices.querySelector(`input[value="${id}"] + img`);
-      portrait = thumbnail.cloneNode(false);
-      portrait.className = img.className;
-      img.replaceWith(portrait);
-    }
+    const portrait = showDancer(img, playlistDancerSrc(appearanceDraft.dancers[index]));
     portrait.classList.toggle("is-editing-position", index === slot);
   });
   for (const input of appearanceDancerChoices.querySelectorAll("input")) {
