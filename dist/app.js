@@ -1453,9 +1453,9 @@ async function finishInitialRouteLoad() {
   window.__discoSkipEntrance = true;
 
   cueDisco();
-  resolveInitialReveal();
   window.setTimeout(() => {
     document.documentElement.classList.remove("is-route-loading", "is-route-revealing");
+    resolveInitialReveal();
   }, reducedMotion.matches ? 0 : REVEAL_FADE_MS);
 }
 
