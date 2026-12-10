@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-tile-and-corner-refinements" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-share-heading" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -177,27 +177,25 @@
 
       <section id="playlist-view" class="app-view playlist-view" aria-label="Shared playlist" hidden>
         <div class="playlist-sharing">
-          <div class="playlist-details" aria-label="Playlist details">
-            <div class="playlist-members">
-              <button id="playlist-members-summary" class="playlist-members-summary" type="button" aria-haspopup="dialog" aria-controls="member-dialog" hidden></button>
-              <button id="invite-people" class="invite-people" type="button" aria-label="Invite friends">
-                <span class="invite-symbol" aria-hidden="true">+</span>
-                <span class="member-action-long">Invite friends</span>
-                <span class="member-action-short">Invite</span>
-              </button>
-              <button id="leave-playlist" class="leave-playlist" type="button" aria-label="Leave playlist" hidden>
-                <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
-              </button>
-            </div>
-            <button id="open-playlist-settings" class="text-action compact playlist-settings-trigger" type="button">
-              <i class="fa-solid fa-pen" aria-hidden="true"></i>
-              <span class="playlist-settings-label-long">Edit playlist</span>
-              <span class="playlist-settings-label-short">Edit</span>
-            </button>
-          </div>
-
           <section class="composer" aria-labelledby="share-title">
-            <h3 id="share-title" class="composer-title">Share a song</h3>
+            <div class="composer-heading">
+              <h3 id="share-title" class="composer-title">Share a song</h3>
+              <div id="playlist-actions" class="playlist-actions" role="group" aria-label="Playlist actions" hidden>
+                <button id="invite-people" class="invite-people" type="button" aria-label="Invite friends" hidden>
+                  <span class="invite-symbol" aria-hidden="true">+</span>
+                  <span class="member-action-long">Invite friends</span>
+                  <span class="member-action-short">Invite</span>
+                </button>
+                <button id="open-playlist-settings" class="text-action compact playlist-settings-trigger" type="button" hidden>
+                  <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                  <span class="playlist-settings-label-long">Edit playlist</span>
+                  <span class="playlist-settings-label-short">Edit</span>
+                </button>
+                <button id="leave-playlist" class="leave-playlist" type="button" aria-label="Leave playlist" hidden>
+                  <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
 
             <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
               <p id="join-to-share-message">Join to share a song</p>
@@ -238,16 +236,6 @@
           <div id="feed-status" class="feed-status" aria-live="polite">Loading songs…</div>
           <div id="feed-list" class="feed-list"></div>
         </section>
-
-        <dialog id="member-dialog" class="member-dialog" aria-labelledby="member-dialog-title">
-          <div class="member-dialog-card">
-            <div class="member-dialog-heading">
-              <h2 id="member-dialog-title">In this playlist</h2>
-              <button id="close-member-dialog" class="dialog-close" type="button" aria-label="Close people list"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-            </div>
-            <div id="member-dialog-list" class="member-dialog-list"></div>
-          </div>
-        </dialog>
 
         <dialog id="invite-dialog" class="popup-dialog" aria-labelledby="invite-dialog-title">
           <div class="popup-dialog-card">
@@ -484,6 +472,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-home-actions"></script>
+    <script type="module" src="./app.js?v=20261210-share-heading"></script>
   </body>
 </html>
