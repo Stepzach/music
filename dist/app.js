@@ -1337,6 +1337,9 @@ function renderMasthead() {
       const src = `./assets/${sheet}#dancer-${dancer}`;
       if (image.getAttribute("src") !== src) image.src = src;
     });
+  } else {
+    masthead.style.removeProperty("--playlist-hue-top");
+    masthead.style.removeProperty("--playlist-hue-bottom");
   }
   masthead.classList.toggle("is-playlist", Boolean(playlistName));
   mastheadTitle.textContent = playlistName || SITE_TITLE;

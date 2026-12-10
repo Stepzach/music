@@ -444,15 +444,6 @@ html[data-theme="dark"] .theme-toggle-sun {
 .theme-toggle:hover { background: var(--quiet-control-hover); }
 .theme-toggle:active { transform: scale(.92); }
 
-.masthead {
-  --banner-top: 95px;
-  position: relative;
-  z-index: 1;
-  isolation: isolate;
-  padding: var(--masthead-clearance) 20px 34px;
-  text-align: center;
-}
-
 .disco-anchor {
   position: absolute;
   top: var(--masthead-clearance);
@@ -469,28 +460,27 @@ html[data-theme="dark"] .theme-toggle-sun {
 
 .playlist-masthead-dancer { display: none; }
 
-.masthead.is-playlist {
-  --dancer-width: clamp(40px, 12vw, 86px);
+.masthead {
+  --banner-top: 95px;
   --banner-start: hsl(var(--playlist-hue-top, 191) 88% 89%);
   --banner-end: hsl(var(--playlist-hue-bottom, 275) 80% 91%);
   --tile-dark: #353438;
   --tile-light: #f5f4f3;
   --tile-pair: 12.5%;
-  --strip-height: clamp(11px, 2.8vw, 17px);
-  display: grid;
+  --strip-height: clamp(33px, 8.4vw, 51px);
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
   width: min(940px, calc(100% - 40px));
   margin: var(--banner-top) auto clamp(18px, 2.2vw, 28px);
-  padding: clamp(13px, 2.2vw, 24px) clamp(10px, 2vw, 22px) var(--strip-height);
-  grid-template-columns: var(--dancer-width) minmax(0, max-content) var(--dancer-width);
-  justify-content: center;
-  align-items: center;
-  column-gap: clamp(8px, 2.8vw, 36px);
+  padding: clamp(30px, 4vw, 50px) 20px calc(var(--strip-height) + clamp(18px, 2.5vw, 32px));
+  text-align: center;
   overflow: hidden;
   border-radius: clamp(12px, 2vw, 20px) clamp(12px, 2vw, 20px) 3px 3px;
   background: linear-gradient(to bottom, var(--banner-start), var(--banner-end));
 }
 
-html[data-theme="dark"] .masthead.is-playlist {
+html[data-theme="dark"] .masthead {
   --banner-start: hsl(var(--playlist-hue-top, 191) 47% 76%);
   --banner-end: hsl(var(--playlist-hue-bottom, 275) 42% 72%);
   --tile-dark: var(--paper);
@@ -498,32 +488,38 @@ html[data-theme="dark"] .masthead.is-playlist {
   color: #201c25;
 }
 
-.masthead.is-playlist::after {
+.playlist-tile-glow {
   position: absolute;
   inset: auto 0 0;
   height: var(--strip-height);
-  content: "";
-  background: conic-gradient(var(--tile-light) 25%, var(--tile-dark) 0 50%, var(--tile-light) 0 75%, var(--tile-dark) 0) left top / var(--tile-pair) 100% repeat-x;
+  display: grid;
+  grid-template-rows: 1fr 5fr;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--tile-pair);
+  background: var(--tile-light);
   pointer-events: none;
 }
 
-.playlist-tile-glow { display: none; }
+/* Foreground tiles are twice as deep as the tiles nearest the dancers. */
+.masthead-tile-rows {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr 1fr 2fr 2fr;
+}
+
+.masthead-tile-rows > span {
+  background: linear-gradient(90deg, var(--tile-dark) 50%, transparent 0) left / var(--tile-pair) 100% repeat-x;
+}
+
+.masthead-tile-rows > span:nth-child(even) {
+  background-image: linear-gradient(90deg, transparent 50%, var(--tile-dark) 0);
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  .masthead.is-playlist .playlist-tile-glow {
-    position: absolute;
-    z-index: 1;
-    inset: auto 0 0;
-    height: calc(var(--strip-height) / 2);
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: var(--tile-pair);
-    pointer-events: none;
-  }
-
-  /* The light tile is the left half of each pair in the lower row. */
+  /* Tint below the first row. The opaque dark tiles cover the tint. */
   .playlist-tile-glow > span {
-    width: 50%;
+    grid-row: 2;
     animation: floor-tint 14s ease-in-out -3s infinite;
   }
   .playlist-tile-glow > span:nth-child(even) {
@@ -537,6 +533,16 @@ html[data-theme="dark"] .masthead.is-playlist {
     animation-delay: -10s;
     animation-duration: 17s;
   }
+}
+
+.masthead.is-playlist {
+  --dancer-width: clamp(40px, 12vw, 86px);
+  display: grid;
+  grid-template-columns: var(--dancer-width) minmax(0, max-content) var(--dancer-width);
+  justify-content: center;
+  align-items: center;
+  column-gap: clamp(8px, 2.8vw, 36px);
+  padding: clamp(13px, 2.2vw, 24px) clamp(10px, 2vw, 22px) var(--strip-height);
 }
 
 .masthead.is-playlist > h1 {
@@ -578,11 +584,10 @@ h1 {
   line-height: 1.15;
 }
 
-.tagline {
+.masthead .tagline {
   margin-top: 2px;
-  color: var(--muted);
+  color: #413a49;
   font-size: 17px;
- 
   line-height: 1.4;
 }
 
@@ -1245,9 +1250,9 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   body { --masthead-clearance: 100px; }
   .masthead {
     --banner-top: 67px;
-    padding-bottom: 28px;
+    --tile-pair: 25%;
+    width: calc(100% - 32px);
   }
-  .masthead.is-playlist { --tile-pair: 25%; width: min(100% - 32px, 940px); }
   .playlist-tile-glow > span:nth-child(n+5) { display: none; }
   .page-shell { width: min(100% - 32px, 940px); }
   .share-fields { grid-template-columns: 1fr; gap: 11px; }
