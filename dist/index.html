@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-gradient-controls" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-deeper-gradients" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -176,64 +176,63 @@
       </section>
 
       <section id="playlist-view" class="app-view playlist-view" aria-label="Shared playlist" hidden>
-        <div class="playlist-details" aria-label="Playlist details">
-          <div class="playlist-members">
-            <button id="playlist-members-summary" class="playlist-members-summary" type="button" aria-haspopup="dialog" aria-controls="member-dialog" hidden></button>
-            <button id="invite-people" class="invite-people" type="button" aria-label="Invite friends">
-              <span class="invite-symbol" aria-hidden="true">+</span>
-              <span class="member-action-long">Invite friends</span>
-              <span class="member-action-short">Invite</span>
-            </button>
-            <button id="leave-playlist" class="leave-playlist" type="button" aria-label="Leave playlist" hidden>
-              <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
-            </button>
-          </div>
-          <button id="open-playlist-settings" class="text-action compact playlist-settings-trigger" type="button">
-            <i class="fa-solid fa-pen" aria-hidden="true"></i>
-            <span class="playlist-settings-label-long">Edit playlist</span>
-            <span class="playlist-settings-label-short">Edit</span>
-          </button>
-        </div>
-
-        <section class="composer" aria-labelledby="share-title">
-          <h3 id="share-title" class="composer-title">Share a song</h3>
-
-          <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
-            <p id="join-to-share-message">Join to share a song</p>
-            <button id="join-public-playlist" class="quiet-button playlist-action" type="button">Join</button>
-            <p id="join-public-playlist-status" class="form-status" aria-live="polite"></p>
-          </section>
-
-          <div id="share-content" class="composer-content">
-            <div class="song-picker">
-              <div class="search-field">
-                <label class="visually-hidden" for="song-search">Search songs</label>
-                <span class="search-icon" aria-hidden="true">⌕</span>
-                <input id="song-search" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Search a song or artist" aria-controls="search-results" />
-              </div>
-              <div id="search-status" class="search-status" aria-live="polite"></div>
-              <div id="search-results" class="search-results" role="listbox" aria-label="Song results"></div>
+        <div class="playlist-sharing">
+          <div class="playlist-details" aria-label="Playlist details">
+            <div class="playlist-members">
+              <button id="playlist-members-summary" class="playlist-members-summary" type="button" aria-haspopup="dialog" aria-controls="member-dialog" hidden></button>
+              <button id="invite-people" class="invite-people" type="button" aria-label="Invite friends">
+                <span class="invite-symbol" aria-hidden="true">+</span>
+                <span class="member-action-long">Invite friends</span>
+                <span class="member-action-short">Invite</span>
+              </button>
+              <button id="leave-playlist" class="leave-playlist" type="button" aria-label="Leave playlist" hidden>
+                <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+              </button>
             </div>
-
-            <div id="selected-track" class="selected-track" hidden></div>
-
-            <form id="share-form" class="share-form" hidden>
-              <div class="playlist-share-fields">
-                <label>
-                  <span>A small note <em>optional</em></span>
-                  <input id="song-note" type="text" maxlength="280" placeholder="for the walk home" />
-                </label>
-                <button id="share-button" class="share-button playlist-action" type="submit" disabled>
-                  Share
-                  <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8 13.5v-11M3 7.5l5-5 5 5" />
-                  </svg>
-                </button>
-              </div>
-              <p id="share-status" class="form-status" aria-live="polite"></p>
-            </form>
+            <button id="open-playlist-settings" class="text-action compact playlist-settings-trigger" type="button">
+              <i class="fa-solid fa-pen" aria-hidden="true"></i>
+              <span class="playlist-settings-label-long">Edit playlist</span>
+              <span class="playlist-settings-label-short">Edit</span>
+            </button>
           </div>
-        </section>
+
+          <section class="composer" aria-labelledby="share-title">
+            <h3 id="share-title" class="composer-title">Share a song</h3>
+
+            <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
+              <p id="join-to-share-message">Join to share a song</p>
+              <button id="join-public-playlist" class="quiet-button playlist-action" type="button">Join</button>
+              <p id="join-public-playlist-status" class="form-status" aria-live="polite"></p>
+            </section>
+
+            <div id="share-content" class="composer-content">
+              <div class="song-picker">
+                <div class="search-field">
+                  <label class="visually-hidden" for="song-search">Search songs</label>
+                  <span class="search-icon" aria-hidden="true">⌕</span>
+                  <input id="song-search" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Search a song or artist" aria-controls="search-results" />
+                </div>
+                <div id="search-status" class="search-status" aria-live="polite"></div>
+                <div id="search-results" class="search-results" role="listbox" aria-label="Song results"></div>
+              </div>
+
+              <div id="selected-track" class="selected-track" hidden></div>
+
+              <form id="share-form" class="share-form" hidden>
+                <div class="playlist-share-fields">
+                  <input id="song-note" type="text" maxlength="280" aria-label="A small note (optional)" placeholder="A small note (optional)" />
+                  <button id="share-button" class="share-button playlist-action" type="submit" disabled>
+                    Share
+                    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M8 13.5v-11M3 7.5l5-5 5 5" />
+                    </svg>
+                  </button>
+                </div>
+                <p id="share-status" class="form-status" aria-live="polite"></p>
+              </form>
+            </div>
+          </section>
+        </div>
 
         <section id="feed" class="feed" aria-label="Playlist messages">
           <div id="feed-status" class="feed-status" aria-live="polite">Loading songs…</div>
