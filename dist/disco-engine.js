@@ -6,8 +6,8 @@
 //  - hangs from the top of the screen on a fine line, turning slowly and swaying a little
 //  - hangs just above an element marked data-disco-target (if there is one), so it never covers it
 //  - drops in on its line once the page is ready (on the 'disco:cue' event, or after 2.5 s)
-//  - throws spots of light across the page that sweep as it turns
-//  - announces where the light falls ('disco:light' event) so the page can make words catch it
+//  - projects moving light onto the host's #disco-floor, if present
+//  - announces where bright reflections fall in the viewport ('disco:light' event)
 //  - hover spins it faster; a click or tap gives it a push and a short spin
 //  - pauses on the 'disco:pause' event (detail: true/false) and while the tab is hidden
 //  - waits for the page to load before fetching three.js, and removes itself if WebGL fails
@@ -81,11 +81,9 @@ const PALETTE = {
       -webkit-tap-highlight-color: transparent;
     }
     #disco-spots {
-      position: fixed; inset: 0;
+      position: absolute; inset: 0;
       width: 100%; height: 100%;
       pointer-events: none;
-      z-index: 9998;
-      mix-blend-mode: screen;        /* light adds to whatever it lands on */
     }
     @media (prefers-reduced-motion: reduce) {
       #disco-drop { transition: none; }
@@ -106,14 +104,19 @@ const PALETTE = {
   drop.append(line, container);
   rig.appendChild(drop);
 
+  const floor = document.getElementById('disco-floor');
   const spotsCanvas = document.createElement('canvas');
   spotsCanvas.id = 'disco-spots';
   spotsCanvas.setAttribute('aria-hidden', 'true');
-  document.body.append(spotsCanvas, rig);
+  floor?.appendChild(spotsCanvas);
+  document.body.appendChild(rig);
 
   let running = false;
+  let floorSizeObserver, floorVisibilityObserver;
   function removeAll() {
     running = false;
+    floorSizeObserver?.disconnect();
+    floorVisibilityObserver?.disconnect();
     rig.remove(); spotsCanvas.remove(); style.remove();
     window.dispatchEvent(new Event('disco:failed'));         // the page can give the ball's space back
   }
@@ -372,23 +375,36 @@ const PALETTE = {
   });
 
   const litPoints = [];                                       // where bright light lands this frame, for the page
-  let spotsDpr = 1;
+  let floorWidth = 0, floorHeight = 0, spotsDpr = 1;
+  let floorVisible = Boolean(floor) && !('IntersectionObserver' in window);
   let spotsAlpha = 0;                                         // fades the light in after the ball lands
   function sizeSpots() {
+    if (!floor) return;
+    floorWidth = floor.clientWidth;
+    floorHeight = floor.clientHeight;
     spotsDpr = Math.min(window.devicePixelRatio || 1, 2);
-    spotsCanvas.width = Math.round(window.innerWidth * spotsDpr);
-    spotsCanvas.height = Math.round(window.innerHeight * spotsDpr);
+    const width = Math.round(floorWidth * spotsDpr), height = Math.round(floorHeight * spotsDpr);
+    if (spotsCanvas.width !== width) spotsCanvas.width = width;
+    if (spotsCanvas.height !== height) spotsCanvas.height = height;
   }
 
   function drawSpots(cx, cy) {
-    const W = window.innerWidth, H = window.innerHeight;
-    ctx.setTransform(spotsDpr, 0, 0, spotsDpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
     litPoints.length = 0;
+    if (!floorVisible || !ctx || !floorWidth || !floorHeight) return;
+    // The ball and moving heads share one virtual room. Project their paths into the floor.
+    const W = window.innerWidth, H = window.innerHeight;
+    const scaleX = floorWidth / W, scaleY = floorHeight / H;
+    ctx.setTransform(spotsDpr, 0, 0, spotsDpr, 0, 0);
+    ctx.clearRect(0, 0, floorWidth, floorHeight);
     if (spotsAlpha <= 0) return;
 
     const ballR = (size / 2) * ballFrac;                      // the ball's radius on screen
-    if (partyMix > 0.01) drawBeams(cx, cy, W, H, ballR);
+    if (partyMix > 0.01) {
+      ctx.save();
+      ctx.scale(scaleX, scaleY);
+      drawBeams(cx, cy, W, H, ballR);
+      ctx.restore();
+    }
 
     // the lights shining on the ball right now, with how strongly each one counts
     const lights = [];
@@ -406,6 +422,7 @@ const PALETTE = {
 
     const WALL = Math.max(W, H) * 0.34;                       // the wall's distance behind the ball, in pixels
     const base = 2.6 + 2.6 * (size / 220);
+    const spotHeightScale = Math.sqrt(scaleX * scaleY);       // preserve a soft core on shallow floors
     const ry = ball.rotation.y, rx = ball.rotation.x;
     const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
     for (let m = 0; m < mirrors.length; m++) {
@@ -436,12 +453,15 @@ const PALETTE = {
         const stretch = 1 + 0.55 * (Math.min(k, 3.5) - 1);    // oblique throws stretch away from the ball
         ctx.save();
         ctx.globalAlpha = Math.min(1, alpha * (li.calm ? 0.95 : 1));
-        ctx.translate(px, py);
-        ctx.rotate(Math.atan2(ddy, ddx));
-        ctx.scale(rad * 2.2 * stretch, rad * 2.2);
+        const floorX = px * scaleX, floorY = py * scaleY;
+        ctx.translate(floorX, floorY);
+        ctx.rotate(Math.atan2(ddy * scaleY, ddx * scaleX));
+        ctx.scale(rad * 2.2 * stretch * scaleX, rad * 2.2 * spotHeightScale);
         ctx.drawImage(sprites[li.colors[m % li.colors.length]], -1, -1, 2, 2);
         ctx.restore();
-        if (alpha > 0.55) litPoints.push(px, py);
+        if (alpha > 0.55 && floorX >= 0 && floorX < floorWidth && floorY >= 0 && floorY < floorHeight) {
+          litPoints.push(floorX, floorY);
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -706,7 +726,14 @@ const PALETTE = {
     if (landed) spotsAlpha += (lightTarget - spotsAlpha) * Math.min(dt / 0.8, 1);
 
     renderFrame();
-    if (litPoints.length) window.dispatchEvent(new CustomEvent('disco:light', { detail: litPoints }));
+    if (litPoints.length) {
+      const bounds = spotsCanvas.getBoundingClientRect();
+      for (let i = 0; i < litPoints.length; i += 2) {
+        litPoints[i] += bounds.left;
+        litPoints[i + 1] += bounds.top;
+      }
+      window.dispatchEvent(new CustomEvent('disco:light', { detail: litPoints }));
+    }
     requestAnimationFrame(animate);
   }
 
@@ -740,6 +767,23 @@ const PALETTE = {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 
   window.addEventListener('resize', () => { layout(); if (!running) renderFrame(); });
+  function redrawStillFloor() {
+    if (!running && floorVisible) {
+      const c = ballCentre();
+      drawSpots(c.x, c.y);
+    }
+  }
+  if (floor && 'ResizeObserver' in window) {
+    floorSizeObserver = new ResizeObserver(() => { sizeSpots(); redrawStillFloor(); });
+    floorSizeObserver.observe(floor);
+  }
+  if (floor && 'IntersectionObserver' in window) {
+    floorVisibilityObserver = new IntersectionObserver(([entry]) => {
+      floorVisible = entry.isIntersecting;
+      redrawStillFloor();
+    });
+    floorVisibilityObserver.observe(floor);
+  }
 
   // ---------- Entrance: drop in on the page's cue ----------
   function dropIn() {

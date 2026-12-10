@@ -164,7 +164,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261119-7";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-disco-floor";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -376,8 +376,7 @@ function toast(message, type = "success") {
 
 let discoPauseTimer = 0;
 
-// Load the exact CodePen engine after the app has been initialized. The engine
-// injects its own Three.js ball and the moving light canvas.
+// The ball and its floor reflections load independently of playlist navigation.
 import(DISCO_ENGINE_URL).catch((error) => {
   console.warn("The disco animation could not load.", error);
 });
@@ -388,8 +387,6 @@ function cueDisco() {
   window.dispatchEvent(new Event("disco:cue"));
 }
 
-// The exact reference engine is loaded in index.html. It uses this event
-// contract to run its own Three.js ball and full-screen moving light canvas.
 window.addEventListener("disco:ready", cueDisco, { once: true });
 if (!state.initialRouteLoading) window.setTimeout(cueDisco, 2800);
 

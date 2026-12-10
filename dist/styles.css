@@ -58,8 +58,11 @@ html { background: var(--paper); }
 
 body {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   overflow-x: hidden;
   isolation: isolate;
@@ -68,26 +71,79 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* The reference canvas uses screen blending for a dark room. On this paper-white
-   layout, multiply keeps its original moving light geometry visible. */
-html.is-playing #disco-spots {
-  mix-blend-mode: multiply !important;
-  opacity: .46 !important;
-}
-
-html[data-theme="dark"] #disco-spots {
-  opacity: .26 !important;
-}
-
-html[data-theme="dark"].is-playing #disco-spots {
-  mix-blend-mode: screen !important;
-  opacity: .52 !important;
-}
-
-/* Keep the copied CodePen light paths on the paper itself, below every control. */
-#disco-spots { z-index: 0 !important; }
 #disco-rig { z-index: 2 !important; }
 #disco-line { width: 2px !important; background: var(--chain) !important; }
+
+#disco-floor {
+  --floor-light: #fff;
+  --floor-glow: .085;
+  --floor-violet: #a45bff;
+  --floor-pink: #ff2e9a;
+  --floor-cyan: #2ee6ff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr 1fr 2fr 3fr 4fr;
+  flex: none;
+  height: clamp(112px, 17vw, 248px);
+  margin-top: auto;
+  background: #151515;
+  pointer-events: none;
+}
+
+html[data-theme="dark"] #disco-floor {
+  --floor-light: #39393f;
+  --floor-glow: .12;
+  background: var(--paper);
+}
+
+/* Each column holds one pair of tiles. Successive rows reverse the light half. */
+.disco-floor-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.disco-floor-row > span {
+  position: relative;
+  width: 50%;
+  background: var(--floor-light);
+}
+
+.disco-floor-row:nth-child(odd) > span { justify-self: end; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .disco-floor-row > span::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+    opacity: 0;
+    animation: floor-tint var(--period, 14s) ease-in-out infinite;
+    animation-delay: calc(var(--row-delay, 0s) + var(--tile-delay, 0s));
+  }
+
+  .disco-floor-row:nth-child(even) { --from: var(--floor-cyan); --to: var(--floor-pink); --row-delay: -8s; }
+  .disco-floor-row:nth-child(3) { --row-delay: -5s; --period: 17s; }
+  .disco-floor-row:nth-child(5) { --row-delay: -12s; --period: 19s; }
+  .disco-floor-row > span:nth-child(even) { --from: var(--floor-pink); --to: var(--floor-violet); --tile-delay: -4s; }
+  .disco-floor-row > span:nth-child(3) { --from: var(--floor-cyan); --tile-delay: -9s; }
+  .disco-floor-row > span:nth-child(4) { --tile-delay: -11s; }
+}
+
+@keyframes floor-tint {
+  0%, 48%, 100% { opacity: 0; }
+  24% { opacity: var(--floor-glow); background: var(--from, var(--floor-violet)); }
+  76% { opacity: var(--floor-glow); background: var(--to, var(--floor-cyan)); }
+}
+
+#disco-floor > #disco-spots {
+  z-index: 1;
+  mix-blend-mode: screen;
+  opacity: .28;
+}
+
+html.is-playing #disco-floor > #disco-spots { opacity: .46; }
 
 button, input { font: inherit; }
 
@@ -151,7 +207,8 @@ html.is-route-loading .route-loader { display: block; }
 html.is-route-loading .top-controls,
 html.is-route-loading .playlist-fixed-actions,
 html.is-route-loading .masthead,
-html.is-route-loading .page-shell {
+html.is-route-loading .page-shell,
+html.is-route-loading #disco-floor {
   opacity: 0;
   pointer-events: none;
   transition: opacity .3s ease;
@@ -168,7 +225,8 @@ html.is-route-loading.is-route-revealing .route-loader-spinner {
 html.is-route-loading.is-route-revealing .top-controls,
 html.is-route-loading.is-route-revealing .playlist-fixed-actions,
 html.is-route-loading.is-route-revealing .masthead,
-html.is-route-loading.is-route-revealing .page-shell {
+html.is-route-loading.is-route-revealing .page-shell,
+html.is-route-loading.is-route-revealing #disco-floor {
   opacity: 1;
   transition-delay: .23s;
   visibility: visible;
