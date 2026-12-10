@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-playlist-lights" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-feed-bubbles" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -76,10 +76,12 @@
         <span></span><span></span><span></span><span></span>
         <span></span><span></span><span></span><span></span>
       </div>
+      <img class="playlist-masthead-dancer playlist-masthead-extra" alt="" loading="lazy" />
       <img class="playlist-masthead-dancer" alt="" />
       <h1 id="masthead-title">Resonance</h1>
       <p id="masthead-tagline" class="tagline">Shared playlists</p>
       <img class="playlist-masthead-dancer" alt="" />
+      <img class="playlist-masthead-dancer playlist-masthead-extra" alt="" loading="lazy" />
     </header>
 
     <main id="app-root" class="page-shell">
@@ -279,10 +281,10 @@
         <dialog id="delete-share-dialog" class="popup-dialog confirmation-dialog" aria-labelledby="delete-share-dialog-title" aria-describedby="delete-share-dialog-copy">
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
-              <h2 id="delete-share-dialog-title">Delete song?</h2>
-              <button id="close-delete-share-dialog" class="dialog-close" type="button" aria-label="Close delete song confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <h2 id="delete-share-dialog-title">Delete this share?</h2>
+              <button id="close-delete-share-dialog" class="dialog-close" type="button" aria-label="Close delete share confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
-            <p id="delete-share-dialog-copy" class="confirmation-copy">Are you sure you want to delete this song?</p>
+            <p id="delete-share-dialog-copy" class="confirmation-copy">This will delete all songs and any note in this share.</p>
             <div class="confirmation-actions">
               <button id="cancel-delete-share" class="quiet-button" type="button">Cancel</button>
               <button id="confirm-delete-share" class="share-button" type="button">Delete</button>
@@ -460,6 +462,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-playlist-lights"></script>
+    <script type="module" src="./app.js?v=20261210-feed-bubbles"></script>
   </body>
 </html>

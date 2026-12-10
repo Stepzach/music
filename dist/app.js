@@ -1136,9 +1136,11 @@ document.addEventListener("visibilitychange", () => {
 
 function renderShare(share) {
   const tracks = tracksFromShare(share);
-  if (!tracks.length) return null;
+  const note = cleanText(share.note, 280);
+  if (!tracks.length && !note) return null;
 
-  const article = createElement("article", "feed-item");
+  const outgoing = state.user && share.senderUid === state.user.uid;
+  const article = createElement("article", `feed-item ${outgoing ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
 
   const meta = createElement("div", "shared-meta share-meta");
@@ -1150,39 +1152,19 @@ function renderShare(share) {
   );
   author.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)), metaCopy);
   meta.append(author);
-  const note = cleanText(share.note, 280);
-  if (note) meta.append(createElement("p", "note", `“${note}”`));
-  const metaActions = createElement("div", "share-meta-actions");
-  const links = createElement("div", "quick-links");
-  tracks.forEach((track) => {
-    const providers = createElement("span", "provider-set");
-    providers.setAttribute("aria-label", `Open ${track.title}`);
-    ["Spotify", "Apple Music"].forEach((provider) => {
-      const link = createElement("a", `quick-link provider-link ${provider === "Spotify" ? "spotify-link" : "apple-music-link"}`);
-      link.href = providerUrl(track, provider);
-      link.setAttribute("aria-label", `Open ${track.title} in ${provider}`);
-      link.append(providerIcon(provider));
-      providers.append(link);
-    });
-    links.append(providers);
-  });
-  metaActions.append(links);
 
   if (canDeleteShare(share)) {
-    const remove = createElement("button", "delete-share", "×");
+    const remove = createElement("button", "delete-share", "Delete");
     remove.type = "button";
     remove.setAttribute("aria-label", "Delete this share");
     remove.title = "Delete this share";
     remove.addEventListener("click", () => setDeleteShareDialogOpen(true, share, remove));
-    metaActions.append(remove);
+    meta.append(remove);
   }
 
-  meta.append(metaActions);
-  article.append(meta);
-
-  const trackList = createElement("div", "shared-tracks");
+  const messages = createElement("div", "shared-tracks");
   tracks.forEach((track, index) => {
-    const row = createElement("div", "feed-track");
+    const row = createElement("div", "feed-track message-bubble");
     const playbackKey = `share:${share.id}:${index}`;
     const play = artworkPreviewButton(track, playbackKey, "Play");
     play.classList.add("play-button");
@@ -1190,10 +1172,19 @@ function renderShare(share) {
     const copy = createElement("div", "track-copy");
     copy.append(createElement("h3", "", track.title), createElement("p", "", track.artist));
 
-    row.append(play, copy);
-    trackList.append(row);
+    const providers = createElement("span", "provider-set");
+    ["Spotify", "Apple Music"].forEach((provider) => {
+      const link = createElement("a", `quick-link provider-link ${provider === "Spotify" ? "spotify-link" : "apple-music-link"}`);
+      link.href = providerUrl(track, provider);
+      link.setAttribute("aria-label", `Open ${track.title} in ${provider}`);
+      link.append(providerIcon(provider));
+      providers.append(link);
+    });
+    row.append(play, copy, providers);
+    messages.append(row);
   });
-  article.append(trackList);
+  if (note) messages.append(createElement("p", "note message-bubble", note));
+  article.append(meta, messages);
 
   return article;
 }
@@ -1265,13 +1256,22 @@ function playlistVisualSeed(playlistId) {
   return hash >>> 0;
 }
 
-function playlistDancerPair(seed) {
-  const dancerCount = 12;
-  const partnersPerDancer = dancerCount - 1;
-  const pair = seed % (dancerCount * partnersPerDancer);
-  const left = Math.floor(pair / partnersPerDancer) + 1;
-  const partner = pair % partnersPerDancer + 1;
-  return [left, partner >= left ? partner + 1 : partner];
+function playlistDancerCast(seed) {
+  const available = Array.from({ length: 12 }, (_, index) => index + 1);
+  function takePair() {
+    const partners = available.length - 1;
+    const combinations = available.length * partners;
+    const pair = seed % combinations;
+    seed = Math.floor(seed / combinations);
+    const [left] = available.splice(Math.floor(pair / partners), 1);
+    const [right] = available.splice(pair % partners, 1);
+    return [left, right];
+  }
+
+  // Keep the original pair beside the title. Draw the outer pair from the rest.
+  const [left, right] = takePair();
+  const [outerLeft, outerRight] = takePair();
+  return [outerLeft, left, right, outerRight];
 }
 
 function renderMasthead() {
@@ -1283,9 +1283,9 @@ function renderMasthead() {
     const hueSpread = 35 + 60 * (seed & 0xffff) / 0xffff;
     masthead.style.setProperty("--playlist-hue-top", topHue);
     masthead.style.setProperty("--playlist-hue-bottom", ((topHue + hueSpread) % 360).toFixed(2));
-    const pair = playlistDancerPair(seed);
+    const cast = playlistDancerCast(seed);
     mastheadDancers.forEach((image, index) => {
-      const dancer = pair[index];
+      const dancer = cast[index];
       const sheet = dancer <= 6 ? "dancers.svg?v=20261210-redraw" : "playlist-dancers.svg?v=20261210-cast";
       const src = `./assets/${sheet}#dancer-${dancer}`;
       if (image.getAttribute("src") !== src) image.src = src;
