@@ -65,6 +65,18 @@ html[data-theme="dark"] {
 
 * { box-sizing: border-box; }
 
+.member-action-long,
+.member-action-short,
+.playlist-settings-label-long,
+.playlist-settings-label-short,
+.share-author,
+.share-time,
+.account-edit-name span,
+#playlist-push-status {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 300;
+}
+
 html { background: var(--paper); }
 
 body {
@@ -1100,7 +1112,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 }
 
 .is-outgoing .share-meta { justify-content: flex-end; }
-.share-author { overflow-wrap: anywhere; font-weight: 600; }
+.share-author { overflow-wrap: anywhere; }
 .share-time { white-space: nowrap; }
 
 .avatar {
