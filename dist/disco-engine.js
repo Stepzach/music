@@ -6,7 +6,7 @@
 //  - hangs from the top of the screen on a fine line, turning slowly and swaying a little
 //  - hangs just above an element marked data-disco-target (if there is one), so it never covers it
 //  - drops in on its line once the page is ready (on the 'disco:cue' event, or after 2.5 s)
-//  - projects moving light onto the host's #disco-floor, if present
+//  - projects round reflections onto #disco-floor and sweeps playback beams across the viewport
 //  - announces where bright reflections fall in the viewport ('disco:light' event)
 //  - hover spins it faster; a click or tap gives it a push and a short spin
 //  - pauses on the 'disco:pause' event (detail: true/false) and while the tab is hidden
@@ -85,6 +85,11 @@ const PALETTE = {
       width: 100%; height: 100%;
       pointer-events: none;
     }
+    #disco-beams {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
     @media (prefers-reduced-motion: reduce) {
       #disco-drop { transition: none; }
     }
@@ -109,7 +114,11 @@ const PALETTE = {
   spotsCanvas.id = 'disco-spots';
   spotsCanvas.setAttribute('aria-hidden', 'true');
   floor?.appendChild(spotsCanvas);
-  document.body.appendChild(rig);
+  const beamsCanvas = document.createElement('canvas');
+  beamsCanvas.id = 'disco-beams';
+  beamsCanvas.setAttribute('aria-hidden', 'true');
+  beamsCanvas.hidden = true;
+  document.body.append(beamsCanvas, rig);
 
   let running = false;
   let floorSizeObserver, floorVisibilityObserver;
@@ -117,7 +126,7 @@ const PALETTE = {
     running = false;
     floorSizeObserver?.disconnect();
     floorVisibilityObserver?.disconnect();
-    rig.remove(); spotsCanvas.remove(); style.remove();
+    rig.remove(); spotsCanvas.remove(); beamsCanvas.remove(); style.remove();
     window.dispatchEvent(new Event('disco:failed'));         // the page can give the ball's space back
   }
 
@@ -129,7 +138,6 @@ const PALETTE = {
     removeAll();
     return;
   }
-  window.dispatchEvent(new Event('disco:ready'));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;
@@ -351,6 +359,7 @@ const PALETTE = {
   }
 
   const ctx = spotsCanvas.getContext('2d');
+  const beamCtx = beamsCanvas.getContext('2d');
   // A sample of the tiles, each with its own reflectivity (some mirrors are cleaner than others).
   const mirrors = [];
   for (let k = 0; k < tiles.length; k += 3) {
@@ -399,13 +408,6 @@ const PALETTE = {
     if (spotsAlpha <= 0) return;
 
     const ballR = (size / 2) * ballFrac;                      // the ball's radius on screen
-    if (partyMix > 0.01) {
-      ctx.save();
-      ctx.scale(scaleX, scaleY);
-      drawBeams(cx, cy, W, H, ballR);
-      ctx.restore();
-    }
-
     // the lights shining on the ball right now, with how strongly each one counts
     const lights = [];
     if (partyMix < 0.99) {
@@ -477,25 +479,37 @@ const PALETTE = {
     { w: 0.3, a: 0.85 },   // its bright core
   ];
   const hex2 = (a) => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+
+  function sizeBeams() {
+    if (!beamCtx || beamsCanvas.hidden) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(window.innerWidth * dpr), height = Math.round(window.innerHeight * dpr);
+    if (beamsCanvas.width !== width) beamsCanvas.width = width;
+    if (beamsCanvas.height !== height) beamsCanvas.height = height;
+    beamCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   // One continuous cone per layer; its brightness along the beam is set by gradient stops, so
   // there is never a hard edge anywhere along it.
   function cone(ax, ay, ux, uy, len, w0, w1, stops, color) {
     const ex = ax + ux * len, ey = ay + uy * len;
     const px = -uy, py = ux;
-    const grad = ctx.createLinearGradient(ax, ay, ex, ey);
+    const grad = beamCtx.createLinearGradient(ax, ay, ex, ey);
     stops.forEach(([at, a]) => grad.addColorStop(Math.max(0, Math.min(1, at)), color + hex2(a)));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(ax + px * w0, ay + py * w0);
-    ctx.lineTo(ex + px * w1, ey + py * w1);
-    ctx.lineTo(ex - px * w1, ey - py * w1);
-    ctx.lineTo(ax - px * w0, ay - py * w0);
-    ctx.closePath();
-    ctx.fill();
+    beamCtx.fillStyle = grad;
+    beamCtx.beginPath();
+    beamCtx.moveTo(ax + px * w0, ay + py * w0);
+    beamCtx.lineTo(ex + px * w1, ey + py * w1);
+    beamCtx.lineTo(ex - px * w1, ey - py * w1);
+    beamCtx.lineTo(ax - px * w0, ay - py * w0);
+    beamCtx.closePath();
+    beamCtx.fill();
   }
-  function drawBeams(cx, cy, W, H, ballR) {
+  function drawBeams() {
+    if (!beamCtx || beamsCanvas.hidden) return;
+    const W = window.innerWidth, H = window.innerHeight, ballR = (size / 2) * ballFrac;
+    beamCtx.clearRect(0, 0, W, H);
     const far = Math.hypot(W, H) * 1.3;
-    ctx.save();
     PARTY_FIXTURES.forEach((f) => {
       if (f.ux === undefined) return;
       const ax = f.ax * W, ay = f.ay * H;
@@ -510,11 +524,10 @@ const PALETTE = {
         ? [[0, 0.75], [at - soft, 0.62], [at + soft, 0.62 * after], [Math.min(1, at + soft + 0.35), 0.25 * after], [1, 0]]
         : [[0, 0.75], [0.6, 0.3], [1, 0]];
       BEAM_LAYERS.forEach((L) => {
-        ctx.globalAlpha = Math.min(1, strength * L.a * 2);
+        beamCtx.globalAlpha = Math.min(1, strength * L.a * 2);
         cone(ax, ay, f.ux, f.uy, far, 3 * L.w, (3 + far * f.width) * L.w, stops, f.color);
       });
     });
-    ctx.restore();
   }
 
   // ---------- Hanging position and size ----------
@@ -556,6 +569,7 @@ const PALETTE = {
     camera.aspect = 1;
     camera.updateProjectionMatrix();
     sizeSpots();
+    sizeBeams();
   }
   layout();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); if (!running) renderFrame(); });
@@ -600,6 +614,7 @@ const PALETTE = {
   function renderFrame() {
     rig.style.transform = `rotate(${angle}rad)`;
     renderer.render(scene, camera);
+    drawBeams();
     const c = ballCentre();
     drawSpots(c.x, c.y);
   }
@@ -623,6 +638,9 @@ const PALETTE = {
   window.addEventListener('disco:party', (e) => {
     const d = e.detail || {};
     partyClock = d.on && typeof d.getBeat === 'function' ? d.getBeat : null;
+    beamsCanvas.hidden = !partyClock;
+    if (partyClock) sizeBeams();
+    else beamCtx?.clearRect(0, 0, beamsCanvas.width, beamsCanvas.height);
     lastActivity = performance.now();
     if (motionQuery.matches) {                                // reduced motion: colour on or off, no movement
       partyMix = partyClock ? 1 : 0; beatPulse = 0.5;
@@ -807,4 +825,5 @@ const PALETTE = {
 
   renderFrame();
   applyMotionPreference();
+  window.dispatchEvent(new Event('disco:ready'));
 })();

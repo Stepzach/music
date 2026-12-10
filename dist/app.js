@@ -164,7 +164,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-disco-floor";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playback-floor";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -374,8 +374,6 @@ function toast(message, type = "success") {
   window.setTimeout(() => notice.remove(), 3600);
 }
 
-let discoPauseTimer = 0;
-
 // The ball and its floor reflections load independently of playlist navigation.
 import(DISCO_ENGINE_URL).catch((error) => {
   console.warn("The disco animation could not load.", error);
@@ -387,31 +385,22 @@ function cueDisco() {
   window.dispatchEvent(new Event("disco:cue"));
 }
 
-window.addEventListener("disco:ready", cueDisco, { once: true });
+function sendDiscoPartyState() {
+  window.dispatchEvent(new CustomEvent("disco:party", {
+    detail: { on: state.discoPartyOn, getBeat: () => audio.currentTime * 2 },
+  }));
+}
+
+window.addEventListener("disco:ready", () => {
+  cueDisco();
+  if (state.discoPartyOn) sendDiscoPartyState();
+}, { once: true });
 if (!state.initialRouteLoading) window.setTimeout(cueDisco, 2800);
 
 function setDiscoParty(on) {
-  window.clearTimeout(discoPauseTimer);
-  if (on) {
-    window.dispatchEvent(new CustomEvent("disco:pause", { detail: false }));
-    if (!state.discoPartyOn) {
-      state.discoPartyOn = true;
-      window.dispatchEvent(new CustomEvent("disco:party", {
-        detail: { on: true, getBeat: () => audio.currentTime * 2 },
-      }));
-    }
-    return;
-  }
-
-  if (!state.discoPartyOn) return;
-  state.discoPartyOn = false;
-  window.dispatchEvent(new CustomEvent("disco:party", {
-    detail: { on: false, getBeat: () => audio.currentTime * 2 },
-  }));
-  // Preserve the reference engine's own fade-out before putting it to sleep.
-  discoPauseTimer = window.setTimeout(() => {
-    window.dispatchEvent(new CustomEvent("disco:pause", { detail: true }));
-  }, 800);
+  if (state.discoPartyOn === on) return;
+  state.discoPartyOn = on;
+  sendDiscoPartyState();
 }
 
 function debounce(callback, delay = 320) {
