@@ -32,7 +32,7 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261210-profile";
+} from "./notifications.js?v=20261210-notification-copy";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 
@@ -58,7 +58,6 @@ const themeColor = $("meta[name='theme-color']");
 const masthead = $(".masthead");
 const mastheadTitle = $("#masthead-title");
 const mastheadTagline = $("#masthead-tagline");
-const playlistMastheadArtwork = $("#playlist-masthead-artwork");
 const authDialog = $("#auth-dialog");
 const homeView = $("#home-view");
 const playlistView = $("#playlist-view");
@@ -164,7 +163,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playback-floor";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-dancers";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -374,7 +373,7 @@ function toast(message, type = "success") {
   window.setTimeout(() => notice.remove(), 3600);
 }
 
-// The ball and its floor reflections load independently of playlist navigation.
+// The ball and playback beams load independently of playlist navigation.
 import(DISCO_ENGINE_URL).catch((error) => {
   console.warn("The disco animation could not load.", error);
 });
@@ -822,24 +821,15 @@ function tracksFromShare(share) {
     .map(trackFromRaw);
 }
 
-function playlistTracks(shares) {
-  return shares.flatMap((share) => tracksFromShare(share));
-}
-
-function playlistArtworkTracks(shares) {
-  return playlistTracks(shares).slice(0, 4);
-}
-
-function createArtworkGrid(tracks, gridClass, tileClass, { showFallbackArtwork = false } = {}) {
-  const grid = createElement("span", gridClass);
+function createPlaylistCardArtwork(tracks) {
+  const grid = createElement("span", "playlist-card-artwork");
   grid.setAttribute("aria-hidden", "true");
 
   for (let index = 0; index < 4; index += 1) {
-    const track = tracks[index];
-    const artwork = safeUrl(track?.artwork);
-    const tile = createElement("span", tileClass);
-    if (artwork || (track && showFallbackArtwork)) {
-      tile.append(image(artwork, "", `${tileClass}-image`));
+    const artwork = safeUrl(tracks[index]?.artwork);
+    const tile = createElement("span", "playlist-card-artwork-tile");
+    if (artwork) {
+      tile.append(image(artwork, "", "playlist-card-artwork-tile-image"));
     } else {
       tile.classList.add("is-empty");
     }
@@ -847,21 +837,6 @@ function createArtworkGrid(tracks, gridClass, tileClass, { showFallbackArtwork =
   }
 
   return grid;
-}
-
-function renderPlaylistMastheadArtwork() {
-  if (!playlistMastheadArtwork) return;
-  const tracks = playlistArtworkTracks(state.shares);
-  const shouldShow = Boolean(state.activePlaylist && tracks.length >= 4);
-
-  playlistMastheadArtwork.replaceChildren();
-  playlistMastheadArtwork.hidden = !shouldShow;
-  masthead?.classList.toggle("has-playlist-artwork", shouldShow);
-
-  if (!shouldShow) return;
-  playlistMastheadArtwork.append(
-    createArtworkGrid(tracks, "playlist-masthead-artwork-grid", "playlist-masthead-cover", { showFallbackArtwork: true })
-  );
 }
 
 function appleMusicUrl(value) {
@@ -1287,10 +1262,13 @@ function scheduleFeedPreviewRefresh() {
   }, DEEZER_PREVIEW_REFRESH_MS);
 }
 
-function setMasthead(tagline) {
-  mastheadTitle.textContent = SITE_TITLE;
-  mastheadTagline.textContent = tagline;
-  renderPlaylistMastheadArtwork();
+function renderMasthead() {
+  const playlistName = state.activePlaylist?.playlistName || "";
+  masthead.classList.toggle("is-playlist", Boolean(playlistName));
+  mastheadTitle.textContent = playlistName || SITE_TITLE;
+  mastheadTagline.hidden = Boolean(playlistName);
+  mastheadTagline.textContent = playlistName ? "" : (state.user ? "Your shared playlists" : "Shared playlists");
+  setPageMetadata(playlistName);
 }
 
 function setPageMetadata(playlistName = "") {
@@ -1526,7 +1504,6 @@ function clearPlaylistSubscriptions() {
   feedCount.textContent = "";
   feedStatus.textContent = "";
   memberDialogList.replaceChildren();
-  renderPlaylistMastheadArtwork();
   joinToShare.hidden = true;
   joinPublicPlaylistStatus.textContent = "";
   composer.hidden = false;
@@ -1771,7 +1748,7 @@ function renderPlaylistCard(playlist, { community = false } = {}) {
     metadata
   );
   item.append(
-    createArtworkGrid(playlistSummaries.get(playlist.id)?.artwork || [], "playlist-card-artwork", "playlist-card-artwork-tile"),
+    createPlaylistCardArtwork(playlistSummaries.get(playlist.id)?.artwork || []),
     copy
   );
   item.addEventListener("click", () => enterPlaylist(playlist));
@@ -2039,8 +2016,7 @@ function subscribeToActivePlaylist() {
       state.memberships = state.memberships.map((item) => item.id === playlistId ? { ...item, ...details, role: item.role } : item);
     }
     state.communityPlaylists = state.communityPlaylists.map((item) => item.id === playlistId ? { ...item, ...details } : item);
-    setMasthead(state.activePlaylist.playlistName || "Shared playlist");
-    setPageMetadata(state.activePlaylist.playlistName);
+    renderMasthead();
     renderPlaylistDetails();
     renderHome();
   }, (error) => console.error(error));
@@ -2082,7 +2058,6 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     state.shares = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
     playlistSummaryRequests.delete(playlistId);
     updatePlaylistSummary(playlistId, state.shares);
-    renderPlaylistMastheadArtwork();
     renderPlaylistDetails();
     renderFeed();
     if (shareToReveal) {
@@ -2127,8 +2102,7 @@ function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "" } = {}
     createdAt: playlist.createdAt || membership?.createdAt || null,
     role: membership?.role || playlist.role || "viewer",
   };
-  setMasthead(state.activePlaylist.playlistName || "Shared playlist");
-  setPageMetadata(state.activePlaylist.playlistName);
+  renderMasthead();
   showView("playlist");
   renderPlaylistDetails();
   subscribeToActivePlaylist();
@@ -2144,8 +2118,7 @@ function backToHome({ updateRoute = true } = {}) {
   clearPlaylistDraft();
   state.activePlaylist = null;
   state.shares = [];
-  setMasthead(state.user ? "Your shared playlists" : "Shared playlists");
-  setPageMetadata();
+  renderMasthead();
   showView("home");
   renderHome();
   if (updateRoute) clearPlaylistRoute();
@@ -2711,8 +2684,7 @@ async function renameActivePlaylist(name) {
     ...playlist,
     playlistName,
   } : playlist);
-  setMasthead(playlistName);
-  setPageMetadata(playlistName);
+  renderMasthead();
   renderPlaylistDetails();
   renderHome();
 }
@@ -2805,6 +2777,7 @@ async function activateUser(user) {
   playlistOwnerNameRequests.clear();
   state.user = user || null;
   state.profile = null;
+  renderMasthead();
   renderHome();
 
   if (!user) {

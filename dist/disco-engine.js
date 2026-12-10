@@ -6,8 +6,7 @@
 //  - hangs from the top of the screen on a fine line, turning slowly and swaying a little
 //  - hangs just above an element marked data-disco-target (if there is one), so it never covers it
 //  - drops in on its line once the page is ready (on the 'disco:cue' event, or after 2.5 s)
-//  - projects round reflections onto #disco-floor and sweeps playback beams across the viewport
-//  - announces where bright reflections fall in the viewport ('disco:light' event)
+//  - sweeps coloured beams across the viewport during playback
 //  - hover spins it faster; a click or tap gives it a push and a short spin
 //  - pauses on the 'disco:pause' event (detail: true/false) and while the tab is hidden
 //  - waits for the page to load before fetching three.js, and removes itself if WebGL fails
@@ -16,12 +15,11 @@
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-// Colours: the ball's coloured reflections and the light spots it throws.
+// Colours for the ball's reflections and the playback lights.
 // Lucy Bichakhchyan brand: violet range plus warm white.
 const PALETTE = {
   panels: [0x8A2BE2, 0xAB8CF0, 0x9940E6, 0xBEADD6, 0x6E5A9A, 0xE9E7E1],
   lights: [0x8A2BE2, 0xAB8CF0, 0x9940E6, 0xF6F6F4],
-  spots:  ['#FFFFFF', '#F6F6F4', '#CDB8FF', '#AB8CF0'],
   // party mode (music on): full colour
   // party lights: a club palette built round the brand violet (magenta, violet, ultraviolet blue,
   // cyan and one warm white)
@@ -80,11 +78,6 @@ const PALETTE = {
       clip-path: circle(var(--disco-hit, 32%) at 50% 50%);   /* ...not the square around it */
       -webkit-tap-highlight-color: transparent;
     }
-    #disco-spots {
-      position: absolute; inset: 0;
-      width: 100%; height: 100%;
-      pointer-events: none;
-    }
     #disco-beams {
       position: fixed; inset: 0;
       width: 100%; height: 100%;
@@ -109,11 +102,6 @@ const PALETTE = {
   drop.append(line, container);
   rig.appendChild(drop);
 
-  const floor = document.getElementById('disco-floor');
-  const spotsCanvas = document.createElement('canvas');
-  spotsCanvas.id = 'disco-spots';
-  spotsCanvas.setAttribute('aria-hidden', 'true');
-  floor?.appendChild(spotsCanvas);
   const beamsCanvas = document.createElement('canvas');
   beamsCanvas.id = 'disco-beams';
   beamsCanvas.setAttribute('aria-hidden', 'true');
@@ -121,12 +109,9 @@ const PALETTE = {
   document.body.append(beamsCanvas, rig);
 
   let running = false;
-  let floorSizeObserver, floorVisibilityObserver;
   function removeAll() {
     running = false;
-    floorSizeObserver?.disconnect();
-    floorVisibilityObserver?.disconnect();
-    rig.remove(); spotsCanvas.remove(); beamsCanvas.remove(); style.remove();
+    rig.remove(); beamsCanvas.remove(); style.remove();
     window.dispatchEvent(new Event('disco:failed'));         // the page can give the ball's space back
   }
 
@@ -251,20 +236,7 @@ const PALETTE = {
   });
   scene.add(new THREE.AmbientLight(0x45404f, 0.6));
 
-  // ---------- How the light works (as in a real room) ----------
-  // A mirror ball makes no light. Spotlights ("pin spots") are aimed at it, and each mirror tile
-  // reflects the beam that hits it into a small spot on the wall. As the ball turns, every spot
-  // sweeps across the room together. A spotlight's colour lights the tiles on its side of the ball,
-  // and the spots those tiles throw are that colour. Beams are only visible in haze, so the calm
-  // ball (no music) shows its spots but not its spotlight; party mode adds haze, and the four
-  // coloured beams converging on the ball become visible.
-  //
-  // Each spotlight sits at a point on (or just past) the edge of the screen, in front of the wall.
-  const CALM_FIXTURE = { ax: -0.12, ay: 0.02 };                         // one white pin spot, up and to the left
-  // Party: moving-head lights placed unevenly round the room. Each one swings on its own,
-  // at its own speed, to random places: sometimes across the room, sometimes onto the ball.
-  // Only when a beam actually lands on the ball does the ball light up in that colour and
-  // throw spots of it onto the walls.
+  // Moving-head lights swing across the screen and light up the ball when a beam hits it.
   const PARTY_FIXTURES = [
     { ax: -0.04, ay: 0.36, colorAt: 0, width: 0.030, glow: 0.34 },
     { ax: 1.04,  ay: 0.11, colorAt: 2, width: 0.024, glow: 0.28 },
@@ -358,116 +330,7 @@ const PALETTE = {
     return PARTY_FIXTURES.map((f) => dirTo(f, c.x, c.y, W, H));
   }
 
-  const ctx = spotsCanvas.getContext('2d');
   const beamCtx = beamsCanvas.getContext('2d');
-  // A sample of the tiles, each with its own reflectivity (some mirrors are cleaner than others).
-  const mirrors = [];
-  for (let k = 0; k < tiles.length; k += 3) {
-    const d = tiles[k];
-    mirrors.push({ x: d.x, y: d.y, z: d.z, refl: 0.35 + 0.65 * (((k * 37) % 100) / 100) });
-  }
-
-  // One soft light sprite per colour: bright centre fading to nothing.
-  const sprites = {};
-  ['#FFFFFF', '#F3EEFF'].concat(PALETTE.party).forEach((c) => {
-    if (sprites[c]) return;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
-    const g = cv.getContext('2d');
-    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, c);
-    grad.addColorStop(0.35, c);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    sprites[c] = cv;
-  });
-
-  const litPoints = [];                                       // where bright light lands this frame, for the page
-  let floorWidth = 0, floorHeight = 0, spotsDpr = 1;
-  let floorVisible = Boolean(floor) && !('IntersectionObserver' in window);
-  let spotsAlpha = 0;                                         // fades the light in after the ball lands
-  function sizeSpots() {
-    if (!floor) return;
-    floorWidth = floor.clientWidth;
-    floorHeight = floor.clientHeight;
-    spotsDpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.round(floorWidth * spotsDpr), height = Math.round(floorHeight * spotsDpr);
-    if (spotsCanvas.width !== width) spotsCanvas.width = width;
-    if (spotsCanvas.height !== height) spotsCanvas.height = height;
-  }
-
-  function drawSpots(cx, cy) {
-    litPoints.length = 0;
-    if (!floorVisible || !ctx || !floorWidth || !floorHeight) return;
-    // The ball and moving heads share one virtual room. Project their paths into the floor.
-    const W = window.innerWidth, H = window.innerHeight;
-    const scaleX = floorWidth / W, scaleY = floorHeight / H;
-    ctx.setTransform(spotsDpr, 0, 0, spotsDpr, 0, 0);
-    ctx.clearRect(0, 0, floorWidth, floorHeight);
-    if (spotsAlpha <= 0) return;
-
-    const ballR = (size / 2) * ballFrac;                      // the ball's radius on screen
-    // the lights shining on the ball right now, with how strongly each one counts
-    const lights = [];
-    if (partyMix < 0.99) {
-      const d = dirTo(CALM_FIXTURE, cx, cy, W, H);
-      lights.push({ d, w: (1 - partyMix) * spotsAlpha, colors: ['#FFFFFF', '#F3EEFF'], calm: true });
-    }
-    if (partyMix > 0.01) {
-      PARTY_FIXTURES.forEach((f) => {
-        if (f.hit < 0.03) return;                             // this beam is off in the room, not on the ball
-        lights.push({ d: dirTo(f, cx, cy, W, H), w: partyMix * spotsAlpha * f.hit,
-                      colors: [f.color], calm: false });
-      });
-    }
-
-    const WALL = Math.max(W, H) * 0.34;                       // the wall's distance behind the ball, in pixels
-    const base = 2.6 + 2.6 * (size / 220);
-    const spotHeightScale = Math.sqrt(scaleX * scaleY);       // preserve a soft core on shallow floors
-    const ry = ball.rotation.y, rx = ball.rotation.x;
-    const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
-    for (let m = 0; m < mirrors.length; m++) {
-      const t = mirrors[m];
-      // the tile's facing direction after the ball's turn (Y) and tilt (X)
-      const nx = t.x * cY + t.z * sY;
-      let nz = -t.x * sY + t.z * cY;
-      const ny = t.y * cX - nz * sX;
-      nz = t.y * sX + nz * cX;
-      if (nz < -0.2) continue;                                // on the far side of the ball
-
-      for (let L = 0; L < lights.length; L++) {
-        const li = lights[L], l = li.d;
-        const facing = nx * l.x + ny * l.y + nz * l.z;        // how squarely the tile faces this light
-        if (facing < 0.08) continue;                          // this light does not reach the tile
-        // mirror reflection: r = 2(n·l)n − l
-        const rxv = 2 * facing * nx - l.x, ryv = 2 * facing * ny - l.y, rzv = 2 * facing * nz - l.z;
-        if (rzv > -0.12) continue;                            // bounces towards the viewer, not onto the wall
-        const k = 1 / -rzv;                                   // longer throw = bigger, more stretched spot
-        const px = cx + rxv * k * WALL, py = cy - ryv * k * WALL;
-        if (px < -40 || px > W + 40 || py < -40 || py > H + 40) continue;
-        const ddx = px - cx, ddy = py - cy;
-        if (ddx * ddx + ddy * ddy < ballR * ballR) continue; // hidden behind the ball itself
-        const glance = Math.min(1, (-rzv - 0.12) / 0.3);      // spots fade as the throw grazes the wall
-        const alpha = li.w * t.refl * Math.min(1, facing * 2.2) * glance;
-        if (alpha < 0.02) continue;
-        const rad = base * (0.6 + 0.4 * Math.min(k, 3));
-        const stretch = 1 + 0.55 * (Math.min(k, 3.5) - 1);    // oblique throws stretch away from the ball
-        ctx.save();
-        ctx.globalAlpha = Math.min(1, alpha * (li.calm ? 0.95 : 1));
-        const floorX = px * scaleX, floorY = py * scaleY;
-        ctx.translate(floorX, floorY);
-        ctx.rotate(Math.atan2(ddy * scaleY, ddx * scaleX));
-        ctx.scale(rad * 2.2 * stretch * scaleX, rad * 2.2 * spotHeightScale);
-        ctx.drawImage(sprites[li.colors[m % li.colors.length]], -1, -1, 2, 2);
-        ctx.restore();
-        if (alpha > 0.55 && floorX >= 0 && floorX < floorWidth && floorY >= 0 && floorY < floorHeight) {
-          litPoints.push(floorX, floorY);
-        }
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
 
   // ---------- Party haze: each moving light's beam, wherever it is pointing ----------
   // A beam in haze has a bright core and soft glowing edges, so each one is drawn in three
@@ -568,7 +431,6 @@ const PALETTE = {
     renderer.setSize(size, size, false);
     camera.aspect = 1;
     camera.updateProjectionMatrix();
-    sizeSpots();
     sizeBeams();
   }
   layout();
@@ -582,8 +444,6 @@ const PALETTE = {
   }
 
   // ---------- Interaction: hover spins it faster; a click or tap gives it a push ----------
-  // Real mirror balls turn slowly, about 1 to 3 times a minute; the spots on the walls move
-  // twice as fast as the ball turns, so slow is what looks right.
   const SPIN_IDLE = 0.16;     // about 1.5 turns a minute
   const SPIN_FAST = 0.55;     // a gentle push on hover or tap
   const SPIN_PARTY = 0.32;    // about 3 turns a minute while the music plays
@@ -615,13 +475,10 @@ const PALETTE = {
     rig.style.transform = `rotate(${angle}rad)`;
     renderer.render(scene, camera);
     drawBeams();
-    const c = ballCentre();
-    drawSpots(c.x, c.y);
   }
 
   // ---------- Animate ----------
   const clock = new THREE.Clock();
-  let landed = false;
   let paused = document.documentElement.hasAttribute('data-paused');
   if (paused) drop.style.transition = 'none';                 // a saved pause skips the drop-in
 
@@ -723,7 +580,7 @@ const PALETTE = {
       light.intensity = 90 * (1 - partyMix) + partyMix * (20 + 420 * f.hit);
     });
 
-    // settle when nobody has moved for a while: slower turn, softer sway, dimmer light
+    // Settle into a slower turn and softer sway after inactivity.
     const wantCalm = steadyMotion || now - lastActivity > CALM_AFTER;
     if (wantCalm !== calm) {
       calm = wantCalm;
@@ -740,18 +597,7 @@ const PALETTE = {
       angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle + angVel * dt));
     }
 
-    const lightTarget = 1 - 0.6 * calmMix;                    // dims to 40% when calm
-    if (landed) spotsAlpha += (lightTarget - spotsAlpha) * Math.min(dt / 0.8, 1);
-
     renderFrame();
-    if (litPoints.length) {
-      const bounds = spotsCanvas.getBoundingClientRect();
-      for (let i = 0; i < litPoints.length; i += 2) {
-        litPoints[i] += bounds.left;
-        litPoints[i + 1] += bounds.top;
-      }
-      window.dispatchEvent(new CustomEvent('disco:light', { detail: litPoints }));
-    }
     requestAnimationFrame(animate);
   }
 
@@ -770,7 +616,6 @@ const PALETTE = {
       angle = 0; angVel = 0;
       ball.rotation.set(0.12, 0.6, 0);
       drop.classList.add('is-in');
-      landed = true; spotsAlpha = 1;
       renderFrame();
     } else {
       start();
@@ -785,35 +630,17 @@ const PALETTE = {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 
   window.addEventListener('resize', () => { layout(); if (!running) renderFrame(); });
-  function redrawStillFloor() {
-    if (!running && floorVisible) {
-      const c = ballCentre();
-      drawSpots(c.x, c.y);
-    }
-  }
-  if (floor && 'ResizeObserver' in window) {
-    floorSizeObserver = new ResizeObserver(() => { sizeSpots(); redrawStillFloor(); });
-    floorSizeObserver.observe(floor);
-  }
-  if (floor && 'IntersectionObserver' in window) {
-    floorVisibilityObserver = new IntersectionObserver(([entry]) => {
-      floorVisible = entry.isIntersecting;
-      redrawStillFloor();
-    });
-    floorVisibilityObserver.observe(floor);
-  }
 
   // ---------- Entrance: drop in on the page's cue ----------
   function dropIn() {
     if (drop.classList.contains('is-in')) return;
     drop.classList.add('is-in');
     const settle = () => {
-      landed = true;
       if (!steadyMotion) push(0.18);
-      if (!running) { spotsAlpha = 1; renderFrame(); }        // paused from a saved setting: hang still, lit
+      if (!running) renderFrame();
     };
     if (motionQuery.matches || window.__discoSkipEntrance) { settle(); return; }
-    setTimeout(settle, 900);                                  // light comes on as the line goes taut
+    setTimeout(settle, 900);                                  // a gentle push as the line goes taut
   }
   if (window.__discoCue) dropIn();
   else {

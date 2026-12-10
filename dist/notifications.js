@@ -154,7 +154,7 @@ async function saveSubscription(session, subscription, id) {
   await cache.put(ownerUrl, new Response(JSON.stringify({ uid: session.uid, id })));
 }
 
-const onMessage = "On for new songs in your private playlists.";
+const onMessage = "When someone shares a new song";
 
 function reportError(session) {
   if (!isCurrent(session)) return;
