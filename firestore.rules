@@ -24,7 +24,8 @@
 // sharedPlaylists/{playlistId}
 //   name, ownerUid (immutable), ownerName (immutable), visibility (immutable:
 //   'private' or 'public'), joinCode (immutable), createdAt (immutable),
-//   updatedAt
+//   updatedAt, and optional creator-selected appearance (two pastel hues and
+//   four distinct dancer IDs in desktop display order).
 //   ownerName is a public display name only. Anyone can read public
 //   playlists. Private playlists are readable by their members.
 //
@@ -139,10 +140,33 @@ service cloud.firestore {
         timestampIsNow(data.updatedAt);
     }
 
+    function isValidBannerHue(hue) {
+      return hue is number && hue >= 0 && hue < 360;
+    }
+
+    function isValidDancerId(id) {
+      return id is int && id >= 1 && id <= 12;
+    }
+
+    function isValidPlaylistAppearance(appearance) {
+      return appearance is map &&
+        hasExactKeys(appearance, ['topHue', 'bottomHue', 'dancers']) &&
+        isValidBannerHue(appearance.topHue) && isValidBannerHue(appearance.bottomHue) &&
+        appearance.dancers is list && appearance.dancers.size() == 4 &&
+        isValidDancerId(appearance.dancers[0]) && isValidDancerId(appearance.dancers[1]) &&
+        isValidDancerId(appearance.dancers[2]) && isValidDancerId(appearance.dancers[3]) &&
+        appearance.dancers.toSet().size() == 4;
+    }
+
+    function hasPlaylistFields(data, required) {
+      return data.keys().hasAll(required) && data.keys().hasOnly(required.concat(['appearance'])) &&
+        (!('appearance' in data) || isValidPlaylistAppearance(data.appearance));
+    }
+
     // Current playlist schema used by all newly created playlists.
     function isValidPlaylist(data) {
       return data is map &&
-        hasExactKeys(data, [
+        hasPlaylistFields(data, [
           'name', 'ownerUid', 'ownerName', 'visibility', 'joinCode',
           'createdAt', 'updatedAt'
         ]) &&
@@ -157,7 +181,7 @@ service cloud.firestore {
     // Old playlists remain private unless they are deliberately recreated.
     function isValidLegacyPlaylist(data) {
       return data is map &&
-        hasExactKeys(data, ['name', 'ownerUid', 'joinCode', 'createdAt', 'updatedAt']) &&
+        hasPlaylistFields(data, ['name', 'ownerUid', 'joinCode', 'createdAt', 'updatedAt']) &&
         validString(data.name, 1, 60) &&
         validString(data.ownerUid, 1, 128) &&
         validJoinCode(data.joinCode) &&
@@ -169,32 +193,16 @@ service cloud.firestore {
         timestampIsNow(data.createdAt) && timestampIsNow(data.updatedAt);
     }
 
-    function isValidCurrentPlaylistRename(data) {
-      return isValidPlaylist(data) && isValidPlaylist(resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']) &&
-        data.ownerUid == resource.data.ownerUid &&
-        data.ownerName == resource.data.ownerName &&
-        data.visibility == resource.data.visibility &&
-        data.joinCode == resource.data.joinCode &&
-        data.createdAt == resource.data.createdAt &&
-        timestampIsNow(data.updatedAt);
-    }
-
-    function isValidLegacyPlaylistRename(data) {
-      return isValidLegacyPlaylist(data) && isValidLegacyPlaylist(resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']) &&
-        data.ownerUid == resource.data.ownerUid &&
-        data.joinCode == resource.data.joinCode &&
-        data.createdAt == resource.data.createdAt &&
-        timestampIsNow(data.updatedAt);
-    }
-
-    function isValidPlaylistRename(data) {
-      return isValidCurrentPlaylistRename(data) || isValidLegacyPlaylistRename(data);
-    }
-
     function isValidStoredPlaylist(data) {
       return isValidPlaylist(data) || isValidLegacyPlaylist(data);
+    }
+
+    function isValidPlaylistEdit(data) {
+      let changed = data.diff(resource.data).affectedKeys();
+      return isValidStoredPlaylist(resource.data) && isValidStoredPlaylist(data) &&
+        changed.hasOnly(['name', 'appearance', 'updatedAt']) &&
+        (!changed.hasAny(['appearance']) || resource.data.ownerUid == request.auth.uid) &&
+        timestampIsNow(data.updatedAt);
     }
 
     function isValidPlaylistCode(data) {
@@ -369,7 +377,7 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/playlistCodes/$(request.resource.data.joinCode)) &&
         existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)/members/$(request.auth.uid));
       allow update: if canManagePlaylist(playlistId) &&
-        isValidPlaylistRename(request.resource.data) &&
+        isValidPlaylistEdit(request.resource.data) &&
         existsAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)) &&
         getAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)).data.playlistId == playlistId &&
         getAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)).data.playlistName == request.resource.data.name;

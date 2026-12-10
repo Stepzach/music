@@ -144,6 +144,14 @@ const renamePlaylistForm = $("#rename-playlist-form");
 const renamePlaylistName = $("#rename-playlist-name");
 const renamePlaylistButton = $("#rename-playlist-button");
 const renamePlaylistStatus = $("#rename-playlist-status");
+const appearanceEditor = $("#playlist-appearance");
+const appearancePreview = $("#appearance-preview");
+const appearanceTopHue = $("#appearance-top-hue");
+const appearanceBottomHue = $("#appearance-bottom-hue");
+const appearanceDancerSlot = $("#appearance-dancer-slot");
+const appearanceDancerChoices = $("#appearance-dancer-choices");
+let appearanceDraft = null;
+let appearanceEdited = false;
 const deletePlaylistButton = $("#delete-playlist");
 const deletePlaylistDialog = $("#delete-playlist-dialog");
 const closeDeletePlaylistDialog = $("#close-delete-playlist-dialog");
@@ -204,7 +212,7 @@ const state = {
   authMode: "signUp",
   pendingInitialProfile: null,
   pendingShareDeletion: null,
-  selectedShareId: null,
+  selectedShareAction: null,
   membershipUnsubscribe: null,
   communityUnsubscribe: null,
   feedUnsubscribe: null,
@@ -1135,10 +1143,15 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !state.user) syncPlaylistAvatars(true);
 });
 
-function setShareActionsExpanded(article, expanded) {
+function setShareActionsExpanded(article, expanded, bubbleIndex = 0) {
   article.classList.toggle("is-selected", expanded);
   article.querySelector(".share-actions-toggle").setAttribute("aria-expanded", String(expanded));
-  article.querySelector(".delete-share").hidden = !expanded;
+  const remove = article.querySelector(".delete-share");
+  if (expanded) {
+    const bubbles = article.querySelectorAll(".message-bubble");
+    (bubbles[bubbleIndex] || bubbles[0]).prepend(remove);
+  }
+  remove.hidden = !expanded;
 }
 
 feedList.addEventListener("click", (event) => {
@@ -1148,8 +1161,13 @@ feedList.addEventListener("click", (event) => {
   const previous = feedList.querySelector(".feed-item.is-selected");
   if (previous) setShareActionsExpanded(previous, false);
   const expanded = article !== previous && article.classList.contains("has-share-actions");
-  state.selectedShareId = expanded ? article.dataset.shareId : null;
-  if (expanded) setShareActionsExpanded(article, true);
+  state.selectedShareAction = null;
+  if (expanded) {
+    const bubbles = Array.from(article.querySelectorAll(".message-bubble"));
+    const bubbleIndex = Math.max(0, bubbles.indexOf(target));
+    state.selectedShareAction = { shareId: article.dataset.shareId, bubbleIndex };
+    setShareActionsExpanded(article, true, bubbleIndex);
+  }
 });
 
 function renderShare(share, previousShare) {
@@ -1190,7 +1208,7 @@ function renderShare(share, previousShare) {
     const toggle = createElement("button", "share-actions-toggle", "Message actions");
     toggle.type = "button";
     toggle.id = `action-toggle-share-${share.id}`;
-    const remove = createElement("button", "delete-share", "×");
+    const remove = createElement("button", "delete-share");
     remove.type = "button";
     remove.id = `action-delete-share-${share.id}`;
     toggle.setAttribute("aria-controls", remove.id);
@@ -1225,7 +1243,10 @@ function renderShare(share, previousShare) {
   if (meta.childElementCount) article.append(meta);
   if (!continues) article.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)));
   article.append(messages);
-  if (article.classList.contains("has-share-actions")) setShareActionsExpanded(article, share.id === state.selectedShareId);
+  if (article.classList.contains("has-share-actions")) {
+    const selection = state.selectedShareAction;
+    setShareActionsExpanded(article, share.id === selection?.shareId, selection?.bubbleIndex);
+  }
 
   return article;
 }
@@ -1236,7 +1257,7 @@ function renderFeed() {
   feedList.replaceChildren();
   feedStatus.textContent = "";
   if (!state.shares.length) {
-    state.selectedShareId = null;
+    state.selectedShareAction = null;
     feedList.append(createElement("p", "empty-feed", "No songs yet."));
     return;
   }
@@ -1249,7 +1270,7 @@ function renderFeed() {
     previousShare = share;
   });
   feedList.append(fragment);
-  if (state.selectedShareId && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareId = null;
+  if (state.selectedShareAction && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareAction = null;
   if (focusedActionId) document.getElementById(focusedActionId)?.focus({ preventScroll: true });
   updatePlaybackUI();
 }
@@ -1321,20 +1342,40 @@ function playlistDancerCast(seed) {
   return [outerLeft, left, right, outerRight];
 }
 
+function validPlaylistAppearance(appearance) {
+  const validHue = (hue) => Number.isFinite(hue) && hue >= 0 && hue < 360;
+  return validHue(appearance?.topHue) && validHue(appearance?.bottomHue)
+    && Array.isArray(appearance.dancers) && appearance.dancers.length === 4
+    && appearance.dancers.every((id) => Number.isInteger(id) && id >= 1 && id <= 12)
+    && new Set(appearance.dancers).size === 4;
+}
+
+function getPlaylistAppearance(playlist) {
+  if (validPlaylistAppearance(playlist.appearance)) {
+    const { topHue, bottomHue, dancers } = playlist.appearance;
+    return { topHue, bottomHue, dancers: [...dancers] };
+  }
+  const seed = playlistVisualSeed(playlist.id);
+  const topHue = (seed >>> 3) % 360;
+  // Keep the two generated hues within 35–95 degrees for a soft transition.
+  const hueSpread = 35 + 60 * (seed & 0xffff) / 0xffff;
+  const bottomHue = Number(((topHue + hueSpread) % 360).toFixed(2)) % 360;
+  return { topHue, bottomHue, dancers: playlistDancerCast(seed) };
+}
+
+function playlistDancerSrc(id) {
+  const sheet = id <= 6 ? "dancers.svg?v=20261210-redraw" : "playlist-dancers.svg?v=20261210-cast";
+  return `./assets/${sheet}#dancer-${id}`;
+}
+
 function renderMasthead() {
   const playlistName = state.activePlaylist?.playlistName || "";
   if (state.activePlaylist) {
-    const seed = playlistVisualSeed(state.activePlaylist.id);
-    const topHue = (seed >>> 3) % 360;
-    // Keep the two hues within 35–95 degrees of each other for a soft transition.
-    const hueSpread = 35 + 60 * (seed & 0xffff) / 0xffff;
+    const { topHue, bottomHue, dancers } = getPlaylistAppearance(state.activePlaylist);
     masthead.style.setProperty("--playlist-hue-top", topHue);
-    masthead.style.setProperty("--playlist-hue-bottom", ((topHue + hueSpread) % 360).toFixed(2));
-    const cast = playlistDancerCast(seed);
+    masthead.style.setProperty("--playlist-hue-bottom", bottomHue);
     mastheadDancers.forEach((image, index) => {
-      const dancer = cast[index];
-      const sheet = dancer <= 6 ? "dancers.svg?v=20261210-redraw" : "playlist-dancers.svg?v=20261210-cast";
-      const src = `./assets/${sheet}#dancer-${dancer}`;
+      const src = playlistDancerSrc(dancers[index]);
       if (image.getAttribute("src") !== src) image.src = src;
     });
   } else {
@@ -1549,7 +1590,7 @@ function dismissGuestAuth() {
 }
 
 function clearFeedSubscription() {
-  state.selectedShareId = null;
+  state.selectedShareAction = null;
   state.feedGeneration += 1;
   if (state.feedUnsubscribe) state.feedUnsubscribe();
   state.feedUnsubscribe = null;
@@ -1621,12 +1662,13 @@ function knownPublicPlaylist(playlistId) {
   ) || null;
 }
 
-function membershipWithKnownVisibility(membership, previousMembership = null) {
+function membershipWithKnownDetails(membership, previousMembership = null) {
   if (!membership?.id) return membership;
   const publicPlaylist = knownPublicPlaylist(membership.id);
   return {
     ...membership,
     visibility: publicPlaylist ? "public" : membership.visibility || previousMembership?.visibility,
+    appearance: publicPlaylist ? publicPlaylist.appearance : membership.appearance ?? previousMembership?.appearance,
   };
 }
 
@@ -1655,6 +1697,7 @@ function playlistDescriptor(id, data = {}, membership = null) {
     visibility: playlistVisibility(data.visibility || membership?.visibility),
     createdAt: data.createdAt || membership?.createdAt || null,
     updatedAt: data.updatedAt || membership?.updatedAt || null,
+    appearance: data.appearance,
     role: membership?.role || "viewer",
   };
 }
@@ -1766,7 +1809,7 @@ function sortMembers(items) {
 function upsertMembership(membership) {
   if (!membership?.id) return;
   const existingMembership = membershipForPlaylist(membership.id);
-  const resolvedMembership = membershipWithKnownVisibility(membership, existingMembership);
+  const resolvedMembership = membershipWithKnownDetails(membership, existingMembership);
   state.memberships = sortMemberships([
     ...state.memberships.filter((item) => item.id !== membership.id),
     resolvedMembership,
@@ -1898,7 +1941,7 @@ function startMembershipListener() {
     state.memberships = sortMemberships(snapshot.docs
       .map(membershipFromDocument)
       .filter(Boolean)
-      .map((membership) => membershipWithKnownVisibility(membership, existingMemberships.get(membership.id))));
+      .map((membership) => membershipWithKnownDetails(membership, existingMemberships.get(membership.id))));
     syncMembershipMetadataSubscriptions();
     renderPlaylistDetails();
     renderHome();
@@ -1919,7 +1962,7 @@ function startCommunityListener() {
       const membership = membershipForPlaylist(document.id);
       return playlistDescriptor(document.id, document.data(), membership);
     }).sort((left, right) => (timestampValue(right.createdAt)?.getTime() || 0) - (timestampValue(left.createdAt)?.getTime() || 0));
-    state.memberships = state.memberships.map((membership) => membershipWithKnownVisibility(membership));
+    state.memberships = state.memberships.map((membership) => membershipWithKnownDetails(membership));
     renderHome();
   }, (error) => {
     console.error(error);
@@ -2063,6 +2106,8 @@ function renderPlaylistDetails() {
   // playlist until the page was refreshed.
   leavePlaylist.disabled = !isMember || isOwner;
   openPlaylistSettings.hidden = !canManage;
+  // A deep link can supply the owner's membership before the banner settings arrive.
+  openPlaylistSettings.disabled = isOwner && !state.activePlaylist.ownerUid;
   const shouldJoinToShare = isPublic && !isMember;
   joinToShare.hidden = !shouldJoinToShare;
   joinToShareMessage.textContent = state.user ? "Join to share a song" : "Log in or sign up to join this playlist";
@@ -2176,6 +2221,7 @@ function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "" } = {}
     ownerUid: cleanText(playlist.ownerUid || membership?.ownerUid, 128),
     ownerName: cleanText(playlist.ownerName || membership?.ownerName, 40) || ownerNameForPlaylist(playlist, membership),
     inviteCode: cleanText(playlist.inviteCode || membership?.inviteCode, 4),
+    appearance: playlist.appearance ?? membership?.appearance,
     visibility: isPublicPlaylist(playlist) || isPublicPlaylist(membership)
       ? "public"
       : playlistVisibility(playlist.visibility || membership?.visibility),
@@ -2622,15 +2668,76 @@ function setLeavePlaylistDialogOpen(open) {
   if (leavePlaylistDialog.open) leavePlaylistDialog.close();
 }
 
+const dancerDescriptions = [
+  "Teal shirt and pale trousers", "Pink hoodie and jeans", "Red shirt and yellow shorts",
+  "Purple sportswear", "Blue overalls", "Yellow jacket and orange trousers",
+  "Coral top and teal trousers", "Striped yellow top and green trousers", "Cream top and lilac trousers",
+  "Striped teal shirt and red trousers", "Peach shirt and purple trousers", "Yellow blouse and red skirt",
+];
+
+function refreshAppearancePreview() {
+  appearancePreview.querySelector("strong").textContent = renamePlaylistName.value.trim() || "Playlist";
+  const hues = [[appearanceTopHue, "top", appearanceDraft.topHue], [appearanceBottomHue, "bottom", appearanceDraft.bottomHue]];
+  const colorNames = ["Red", "Orange", "Yellow", "Lime", "Green", "Mint", "Cyan", "Sky blue", "Blue", "Violet", "Magenta", "Rose"];
+  for (const [input, end, hue] of hues) {
+    input.value = Math.round(hue) % 360;
+    input.style.setProperty("--chosen-hue", hue);
+    input.setAttribute("aria-valuetext", colorNames[Math.round(hue / 30) % 12] + ", " + input.value + " degrees");
+    appearancePreview.style.setProperty("--playlist-hue-" + end, hue);
+  }
+  const slot = Number(appearanceDancerSlot.value);
+  appearancePreview.querySelectorAll("img").forEach((img, index) => {
+    const src = playlistDancerSrc(appearanceDraft.dancers[index]);
+    if (img.getAttribute("src") !== src) img.src = src;
+  });
+  for (const input of appearanceDancerChoices.querySelectorAll("input")) {
+    input.checked = Number(input.value) === appearanceDraft.dancers[slot];
+  }
+}
+
+function prepareAppearanceEditor() {
+  appearanceDraft = null;
+  appearanceEdited = false;
+  appearanceEditor.hidden = !isActivePlaylistOwner();
+  renamePlaylistButton.textContent = appearanceEditor.hidden ? "Save name" : "Save changes";
+  if (appearanceEditor.hidden) return;
+  if (!appearanceDancerChoices.childElementCount) {
+    dancerDescriptions.forEach((description, index) => {
+      const choice = createElement("label", "appearance-choice");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "appearance-dancer";
+      radio.value = index + 1;
+      radio.setAttribute("aria-label", description);
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = playlistDancerSrc(index + 1);
+      choice.title = description;
+      choice.append(radio, img);
+      appearanceDancerChoices.append(choice);
+    });
+  }
+  const current = getPlaylistAppearance(state.activePlaylist);
+  appearanceDraft = { ...current, dancers: [...current.dancers] };
+  appearanceDancerSlot.value = "1";
+  refreshAppearancePreview();
+}
+
 function setPlaylistSettingsOpen(open) {
   renamePlaylistStatus.textContent = "";
   if (open) {
     if (!canManageActivePlaylist()) return;
-    renamePlaylistName.value = cleanText(state.activePlaylist?.playlistName, 60);
+    renamePlaylistName.defaultValue = cleanText(state.activePlaylist?.playlistName, 60);
+    renamePlaylistName.value = renamePlaylistName.defaultValue;
+    prepareAppearanceEditor();
     if (!playlistSettingsDialog.open) playlistSettingsDialog.showModal();
     window.setTimeout(() => {
-      renamePlaylistName.focus();
-      renamePlaylistName.select();
+      if (matchMedia("(pointer: coarse)").matches) {
+        $("#playlist-settings-title").focus();
+      } else {
+        renamePlaylistName.focus();
+        renamePlaylistName.select();
+      }
     }, 0);
     return;
   }
@@ -2730,42 +2837,64 @@ async function updateAccountName(user, name) {
   if (displayName !== user.displayName) await updateProfile(user, { displayName });
 }
 
-async function renameActivePlaylist(name) {
-  if (!state.activePlaylist) throw new Error("Choose a playlist first.");
-  if (!canManageActivePlaylist()) throw new Error("Only the creator can edit this public playlist.");
-  const playlistName = cleanText(name, 60);
-  if (!playlistName) throw new Error("Give it a name first.");
-
-  const playlistRef = doc(db, "sharedPlaylists", state.activePlaylist.id);
-  const codeRef = doc(db, "playlistCodes", state.activePlaylist.inviteCode);
+async function queuePlaylistRename(batch, playlist, playlistName) {
+  const codeRef = doc(db, "playlistCodes", playlist.inviteCode);
   const [codeSnapshot, membersSnapshot] = await Promise.all([
     getDoc(codeRef),
-    getDocs(collection(db, "sharedPlaylists", state.activePlaylist.id, "members")),
+    getDocs(collection(db, "sharedPlaylists", playlist.id, "members")),
   ]);
-  if (!codeSnapshot.exists() || cleanText(codeSnapshot.data().playlistId, 128) !== state.activePlaylist.id) {
+  if (!codeSnapshot.exists() || cleanText(codeSnapshot.data().playlistId, 128) !== playlist.id) {
     throw new Error("That playlist can’t be renamed right now.");
   }
   if (membersSnapshot.size + 2 > 450) {
     throw new Error("This playlist has too many people to rename here.");
   }
-
-  const batch = writeBatch(db);
-  batch.update(playlistRef, { name: playlistName, updatedAt: serverTimestamp() });
   batch.update(codeRef, { playlistName });
   membersSnapshot.docs.forEach((member) => batch.update(member.ref, { playlistName }));
+}
+
+async function renameActivePlaylist(name, appearance = null) {
+  const playlist = state.activePlaylist;
+  const user = state.user;
+  if (!playlist) throw new Error("Choose a playlist first.");
+  if (!canManageActivePlaylist()) throw new Error("Only the creator can edit this public playlist.");
+  const playlistName = name === null ? playlist.playlistName : cleanText(name, 60);
+  if (!playlistName) throw new Error("Give it a name first.");
+  if (appearance !== null && !isActivePlaylistOwner()) {
+    throw new Error("Only the creator can change the playlist banner.");
+  }
+  if (appearance !== null && !validPlaylistAppearance(appearance)) {
+    throw new Error("Choose two gradient colours and four different dancers.");
+  }
+  const rename = playlistName !== playlist.playlistName;
+  if (!rename && appearance === null) return;
+
+  const batch = writeBatch(db);
+  const fields = { updatedAt: serverTimestamp() };
+  const details = {};
+  if (appearance !== null) {
+    // Take a snapshot of the form before any asynchronous rename or save.
+    const { topHue, bottomHue, dancers } = appearance;
+    fields.appearance = { topHue, bottomHue, dancers: [...dancers] };
+    details.appearance = fields.appearance;
+  }
+  if (rename) {
+    await queuePlaylistRename(batch, playlist, playlistName);
+    fields.name = playlistName;
+    details.playlistName = playlistName;
+  }
+  batch.update(doc(db, "sharedPlaylists", playlist.id), fields);
   await batch.commit();
 
-  state.activePlaylist = { ...state.activePlaylist, playlistName };
-  state.memberships = state.memberships.map((membership) => membership.id === state.activePlaylist.id ? {
-    ...membership,
-    playlistName,
-  } : membership);
-  state.communityPlaylists = state.communityPlaylists.map((playlist) => playlist.id === state.activePlaylist.id ? {
-    ...playlist,
-    playlistName,
-  } : playlist);
-  renderMasthead();
-  renderPlaylistDetails();
+  if (state.user !== user) return;
+  if (state.activePlaylist?.id === playlist.id) {
+    Object.assign(state.activePlaylist, details);
+    renderMasthead();
+    renderPlaylistDetails();
+  }
+  const mergeDetails = (item) => item.id === playlist.id ? { ...item, ...details } : item;
+  state.memberships = state.memberships.map(mergeDetails);
+  state.communityPlaylists = state.communityPlaylists.map(mergeDetails);
   renderHome();
 }
 
@@ -3252,16 +3381,40 @@ deleteShareDialog.addEventListener("close", () => {
 openPlaylistSettings.addEventListener("click", () => setPlaylistSettingsOpen(true));
 closePlaylistSettings.addEventListener("click", () => setPlaylistSettingsOpen(false));
 
+renamePlaylistName.addEventListener("input", () => {
+  if (appearanceDraft) refreshAppearancePreview();
+});
+for (const [input, key] of [[appearanceTopHue, "topHue"], [appearanceBottomHue, "bottomHue"]]) {
+  input.addEventListener("input", () => {
+    if (!appearanceDraft) return;
+    appearanceDraft[key] = input.valueAsNumber;
+    appearanceEdited = true;
+    refreshAppearancePreview();
+  });
+}
+appearanceDancerSlot.addEventListener("change", refreshAppearancePreview);
+appearanceDancerChoices.addEventListener("change", (event) => {
+  if (!appearanceDraft || !event.target.matches('input[name="appearance-dancer"]')) return;
+  const slot = Number(appearanceDancerSlot.value);
+  const dancer = Number(event.target.value);
+  const otherSlot = appearanceDraft.dancers.indexOf(dancer);
+  if (otherSlot >= 0) appearanceDraft.dancers[otherSlot] = appearanceDraft.dancers[slot];
+  appearanceDraft.dancers[slot] = dancer;
+  appearanceEdited = true;
+  refreshAppearancePreview();
+});
+
 renamePlaylistForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   renamePlaylistButton.disabled = true;
   renamePlaylistStatus.textContent = "";
   try {
-    await renameActivePlaylist(renamePlaylistName.value);
+    const name = renamePlaylistName.value.trim();
+    await renameActivePlaylist(name === renamePlaylistName.defaultValue ? null : name, appearanceEdited ? appearanceDraft : null);
     setPlaylistSettingsOpen(false);
   } catch (error) {
     console.error(error);
-    renamePlaylistStatus.textContent = readableError(error, error?.message || "Couldn’t save that name.");
+    renamePlaylistStatus.textContent = readableError(error, error?.message || "Couldn’t save your changes.");
   } finally {
     renamePlaylistButton.disabled = false;
   }

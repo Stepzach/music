@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-banner-floor" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-playlist-appearance" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -305,7 +305,7 @@
         <dialog id="playlist-settings-dialog" class="popup-dialog" aria-labelledby="playlist-settings-title">
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
-              <h2 id="playlist-settings-title">Edit playlist</h2>
+              <h2 id="playlist-settings-title" tabindex="-1">Edit playlist</h2>
               <button id="close-playlist-settings" class="dialog-close" type="button" aria-label="Close playlist settings"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
             <form id="rename-playlist-form" class="settings-form">
@@ -313,7 +313,27 @@
                 <span>Playlist name</span>
                 <input id="rename-playlist-name" type="text" maxlength="60" autocomplete="off" required />
               </label>
-              <button id="rename-playlist-button" class="share-button" type="submit">Save name</button>
+              <div id="playlist-appearance" hidden>
+                <div id="appearance-preview" class="appearance-preview" aria-hidden="true">
+                  <img alt="" /><img alt="" /><strong></strong><img alt="" /><img alt="" />
+                  <div class="masthead-tile-rows"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="appearance-colors">
+                  <label><span>Top color</span><input id="appearance-top-hue" type="range" min="0" max="359" step="1" /></label>
+                  <label><span>Bottom color</span><input id="appearance-bottom-hue" type="range" min="0" max="359" step="1" /></label>
+                </div>
+                <fieldset class="appearance-dancers">
+                  <legend>Dancers</legend>
+                  <select id="appearance-dancer-slot" aria-label="Dancer position">
+                    <option value="1">Left dancer</option>
+                    <option value="2">Right dancer</option>
+                    <option value="0">Outer left · wide screens</option>
+                    <option value="3">Outer right · wide screens</option>
+                  </select>
+                  <div id="appearance-dancer-choices"></div>
+                </fieldset>
+              </div>
+              <button id="rename-playlist-button" class="share-button" type="submit">Save changes</button>
               <p id="rename-playlist-status" class="form-status" aria-live="polite"></p>
             </form>
             <button id="delete-playlist" class="text-action compact playlist-delete-action" type="button">Delete playlist</button>
@@ -458,6 +478,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-banner-floor"></script>
+    <script type="module" src="./app.js?v=20261210-playlist-appearance"></script>
   </body>
 </html>

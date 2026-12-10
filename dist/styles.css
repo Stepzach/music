@@ -460,12 +460,17 @@ html[data-theme="dark"] .theme-toggle-sun {
 
 .playlist-masthead-dancer { display: none; }
 
-.masthead {
-  --banner-top: 95px;
+.masthead,
+.appearance-preview {
   --banner-start: hsl(var(--playlist-hue-top, 191) 88% 89%);
   --banner-end: hsl(var(--playlist-hue-bottom, 275) 80% 91%);
   --tile-dark: #353438;
   --tile-light: #f5f4f3;
+  background: linear-gradient(to bottom, var(--banner-start), var(--banner-end));
+}
+
+.masthead {
+  --banner-top: 95px;
   --tile-pair: 12.5%;
   --strip-height: clamp(33px, 8.4vw, 51px);
   position: relative;
@@ -477,10 +482,10 @@ html[data-theme="dark"] .theme-toggle-sun {
   text-align: center;
   overflow: hidden;
   border-radius: clamp(12px, 2vw, 20px) clamp(12px, 2vw, 20px) 3px 3px;
-  background: linear-gradient(to bottom, var(--banner-start), var(--banner-end));
 }
 
-html[data-theme="dark"] .masthead {
+html[data-theme="dark"] .masthead,
+html[data-theme="dark"] .appearance-preview {
   --banner-start: hsl(var(--playlist-hue-top, 191) 47% 76%);
   --banner-end: hsl(var(--playlist-hue-bottom, 275) 42% 72%);
   --tile-dark: var(--paper);
@@ -1002,11 +1007,21 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   line-height: 16px;
 }
 
-.share-meta:has(.share-author, .share-time, .delete-share:not([hidden]), :focus-visible) {
+.share-meta:has(.share-author, .share-time, :focus-visible) {
   margin-bottom: 4px;
 }
 
-.has-share-actions .message-bubble { cursor: pointer; }
+.has-share-actions {
+  --action-size: 44px;
+  --action-gap: 2px;
+  --action-space: calc(var(--action-size) + var(--action-gap));
+  width: min(100%, calc(min(92%, 690px) + var(--action-space)));
+}
+
+.has-share-actions .message-bubble {
+  max-width: calc(100% - var(--action-space));
+  cursor: pointer;
+}
 
 .share-actions-toggle:not(:focus-visible) {
   position: absolute;
@@ -1167,21 +1182,33 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .play-icon { display: block; }
 
 .delete-share {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--action-gap));
+  transform: translateY(-50%);
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: -4px -3px;
+  width: var(--action-size);
+  height: var(--action-size);
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: inherit;
+  color: var(--muted);
   cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
 }
 
+.delete-share::before,
+.delete-share::after {
+  grid-area: 1 / 1;
+  width: 17px;
+  border-top: 2px solid currentColor;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  content: "";
+}
+.delete-share::after { transform: rotate(-45deg); }
+.is-outgoing .delete-share { left: auto; right: calc(100% + var(--action-gap)); }
 .delete-share:is(:hover, :focus-visible) { background: var(--tint); color: var(--ink); }
 .delete-share:disabled { cursor: wait; opacity: .45; }
 
@@ -2310,7 +2337,146 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 
 .settings-form .share-button { width: 100%; }
 
+#playlist-settings-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#playlist-settings-title:focus { outline: none; }
+#playlist-appearance { display: grid; gap: 12px; }
+
+.appearance-preview {
+  --tile-pair: 25%;
+  display: grid;
+  grid-template-columns: repeat(2, auto) minmax(0, 1fr) repeat(2, auto);
+  gap: 3px;
+  align-items: end;
+  position: relative;
+  overflow: hidden;
+  padding: 12px 9px 14px;
+  border-radius: 9px 9px 3px 3px;
+  color: #201c25;
+}
+
+.appearance-preview img {
+  width: clamp(21px, 6vw, 34px);
+  aspect-ratio: 420 / 724;
+}
+
+.appearance-preview strong {
+  align-self: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.appearance-preview .masthead-tile-rows {
+  inset: auto 0 0;
+  height: 14px;
+  background: var(--tile-light);
+}
+
+.appearance-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+.appearance-colors label > span,
+.appearance-dancers legend {
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.appearance-colors input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.appearance-colors input { --hue-track: linear-gradient(90deg, #ffb8b8, #f7e9a7, #afe6c2, #abe4e7, #b8bff4, #deb8ef, #ffb8b8); }
+.appearance-colors input::-webkit-slider-runnable-track { height: 9px; border-radius: 9px; background: var(--hue-track); }
+.appearance-colors input::-moz-range-track { height: 9px; border-radius: 9px; background: var(--hue-track); }
+.appearance-colors input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -4.5px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: hsl(var(--chosen-hue) 78% 76%);
+  box-shadow: 0 0 0 1px #514557;
+}
+.appearance-colors input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: hsl(var(--chosen-hue) 78% 76%);
+  box-shadow: 0 0 0 1px #514557;
+}
+.appearance-colors input[type="range"]:focus-visible,
+.appearance-choice input:focus-visible + img { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.appearance-dancers { min-width: 0; margin: 0; padding: 0; border: 0; }
+.appearance-dancers select {
+  max-width: 100%;
+  margin: 2px 0 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--tint);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+#appearance-dancer-choices {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.appearance-choice { position: relative; cursor: pointer; }
+.appearance-choice input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.appearance-choice img {
+  display: block;
+  width: 100%;
+  height: clamp(43px, 11vw, 55px);
+  padding: 3px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.appearance-choice input:checked + img {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  background: var(--tint);
+}
+
 .settings-form .form-status { margin-top: -5px; }
+#rename-playlist-status:empty { display: none; }
 
 .settings-form + .playlist-delete-action { margin-top: 9px; }
 
