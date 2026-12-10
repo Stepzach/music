@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-sheet-dismiss" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-reaction-roster" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -238,20 +238,13 @@
           <div id="feed-list" class="feed-list"></div>
         </section>
 
-        <dialog id="own-like-dialog" class="popup-dialog own-like-dialog" aria-labelledby="own-like-title">
+        <dialog id="reactions-dialog" class="popup-dialog reactions-dialog" aria-labelledby="reactions-title">
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
-              <h2 id="own-like-title">Your reaction</h2>
-              <button id="close-own-like" class="dialog-close" type="button" aria-label="Close your reaction"><span aria-hidden="true">×</span></button>
+              <h2 id="reactions-title">Reactions</h2>
+              <button id="close-reactions" class="dialog-close" type="button" aria-label="Close reactions" autofocus><span aria-hidden="true">×</span></button>
             </div>
-            <button id="remove-own-like" class="own-like-row" type="button" autofocus>
-              <span id="own-like-avatar" aria-hidden="true"></span>
-              <span class="own-like-copy">
-                <strong id="own-like-name"></strong>
-                <span>Press to remove</span>
-              </span>
-              <span class="like-heart" aria-hidden="true"></span>
-            </button>
+            <ul id="reaction-list" class="reaction-list" role="list"></ul>
           </div>
         </dialog>
 
@@ -495,6 +488,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-creator-permissions"></script>
+    <script type="module" src="./app.js?v=20261210-reaction-roster"></script>
   </body>
 </html>

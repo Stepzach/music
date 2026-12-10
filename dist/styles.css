@@ -1166,7 +1166,8 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   margin-bottom: var(--like-overhang);
 }
 
-.message-like {
+.message-like,
+.message-add-like {
   position: absolute;
   z-index: 2;
   bottom: calc(0px - var(--like-overhang));
@@ -1186,10 +1187,13 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   cursor: pointer;
 }
 
-.message-bubble:not(.has-likes) > .message-like:not(.keyboard-navigation :focus-visible) {
+.message-bubble:not(.has-likes) > .message-like:not(.keyboard-navigation :focus-visible),
+.message-add-like:not(.keyboard-navigation :focus-visible) {
   opacity: 0;
   pointer-events: none;
 }
+
+.message-add-like { z-index: 3; }
 
 .like-heart {
   --heart-size: 15px;
@@ -2338,10 +2342,18 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
 
 .popup-dialog-heading h2 { font-size: 23px; }
 
-.own-like-dialog .popup-dialog-heading { margin: 0 2px 8px; }
-.own-like-dialog h2 { font-size: 19px; }
+.reactions-dialog .popup-dialog-heading { margin: 0 2px 8px; }
+.reactions-dialog h2 { font-size: 19px; }
 
-.own-like-row {
+.reaction-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reaction-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -2353,15 +2365,15 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
   border-radius: 11px;
   background: var(--tint);
   color: var(--ink);
-  cursor: pointer;
   text-align: start;
 }
 
-.own-like-row:hover { background: color-mix(in srgb, var(--line) 65%, var(--tint)); }
-#own-like-avatar { display: grid; --avatar-size: 38px; }
-.own-like-copy { display: grid; gap: 3px; font-size: 14px; color: var(--muted); }
-.own-like-copy strong { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
-.own-like-row .like-heart { --heart-size: 18px; }
+button.reaction-row { cursor: pointer; }
+button.reaction-row:hover { background: color-mix(in srgb, var(--line) 65%, var(--tint)); }
+.reaction-avatar { display: grid; --avatar-size: 38px; }
+.reaction-copy { display: grid; gap: 3px; font-size: 14px; color: var(--muted); }
+.reaction-copy strong { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+.reaction-row .like-heart { --heart-size: 18px; }
 
 .invite-label,
 .settings-form label > span,

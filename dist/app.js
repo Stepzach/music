@@ -64,9 +64,10 @@ const shareStatus = $("#share-status");
 const noteInput = $("#song-note");
 const feedStatus = $("#feed-status");
 const feedList = $("#feed-list");
-const ownLikeDialog = $("#own-like-dialog");
-const removeOwnLike = $("#remove-own-like");
-let openLike = null;
+const reactionsDialog = $("#reactions-dialog");
+const reactionList = $("#reaction-list");
+const closeReactions = $("#close-reactions");
+let selectedReactionBubble = null;
 const toastRoot = $("#toast-root");
 const themeToggle = $("#theme-toggle");
 const themeColor = $("meta[name='theme-color']");
@@ -1205,22 +1206,29 @@ function setShareActionsExpanded(article, expanded, bubbleIndex = 0) {
 
 function paintBubbleLike(bubble, shareId) {
   const button = bubble.querySelector(".message-like");
+  const addButton = bubble.querySelector(".message-add-like");
   const likes = getBubbleLikes(shareId, bubble.dataset.bubbleKey);
   const count = likes.length;
   bubble.classList.toggle("has-likes", count > 0);
   const likedByViewer = likes.some(like => like.uid === state.user?.uid);
-  button.setAttribute("aria-pressed", String(likedByViewer));
-  button.setAttribute("aria-label", `${likedByViewer ? "View your like on" : "Like"} ${button.dataset.subject}`);
-  if (likedByViewer) {
+  button.setAttribute("aria-label", count
+    ? `View ${count} ${count === 1 ? "reaction" : "reactions"} to ${button.dataset.subject}`
+    : `Like ${button.dataset.subject}`);
+  if (count) {
     button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("aria-controls", ownLikeDialog.id);
+    button.setAttribute("aria-controls", reactionsDialog.id);
   } else {
     button.removeAttribute("aria-haspopup");
     button.removeAttribute("aria-controls");
   }
-  const summary = count > 3 ? `${count} likes` : likes.map(like => like.displayName).join(", ");
-  button.setAttribute("aria-description", count > 0 && count <= 3 ? `Liked by ${summary}` : summary);
-  button.title = count && count <= 3 ? `Liked by ${summary}` : button.getAttribute("aria-label");
+  const addWasFocused = document.activeElement === addButton;
+  addButton.hidden = !count || likedByViewer;
+  if (addWasFocused && addButton.hidden) button.focus({ preventScroll: true });
+  const names = count && count <= 3 ? `Liked by ${likes.map(like => like.displayName).join(", ")}.` : "";
+  const description = [likedByViewer ? "You liked this message." : "", names].filter(Boolean).join(" ");
+  if (description) button.setAttribute("aria-description", description);
+  else button.removeAttribute("aria-description");
+  button.title = names || button.getAttribute("aria-label");
   const people = count <= 3
     ? likes.map(like => createAvatar(like.displayName, like.photoURL))
     : [createElement("span", "like-count", `${count}×`)];
@@ -1240,7 +1248,12 @@ function addBubbleLike(bubble, shareId, key, subject) {
   button.type = "button";
   button.id = `like-${shareId}-${key}`;
   button.dataset.subject = subject;
-  bubble.append(button);
+  // Keyboard and screen-reader users can add a like while the badge opens the roster.
+  const addButton = createElement("button", "message-add-like", "Like");
+  addButton.type = "button";
+  addButton.id = `add-like-${shareId}-${key}`;
+  addButton.setAttribute("aria-label", `Like ${subject}`);
+  bubble.append(button, addButton);
   paintBubbleLike(bubble, shareId);
 }
 
@@ -1249,28 +1262,59 @@ function refreshMessageLikes(shareId) {
   for (const bubble of container?.querySelectorAll(".message-bubble[data-bubble-key]") || []) {
     paintBubbleLike(bubble, bubble.closest(".feed-item").dataset.shareId);
   }
-  if (openLike && (!shareId || openLike.shareId === shareId) &&
-      !getBubbleLikes(openLike.shareId, openLike.bubbleKey).some(like => like.uid === openLike.uid)) {
-    closeOwnLikeDialog();
+  const selected = selectedReactionBubble;
+  if (selected && (!shareId || selected.shareId === shareId)) {
+    const likes = getBubbleLikes(selected.shareId, selected.bubbleKey);
+    if (likes.length) renderReactionList(likes);
+    else closeReactionsDialog();
   }
 }
 
-function showOwnLikeDialog(button, shareId, bubbleKey, like) {
-  lastMessageTap = null;
-  openLike = { buttonId: button.id, shareId, bubbleKey, uid: like.uid, playlistId: state.activePlaylist.id };
-  const name = state.profile?.displayName || like.displayName || state.user?.displayName || "You";
-  $("#own-like-avatar").replaceChildren(createAvatar(name, accountPhotoURL || like.photoURL));
-  $("#own-like-name").textContent = name;
-  openSheet(ownLikeDialog);
+function renderReactionList(likes) {
+  const uid = state.user?.uid;
+  const fragment = document.createDocumentFragment();
+  const refocus = reactionList.contains(document.activeElement);
+  for (const like of likes) {
+    const own = Boolean(uid && like.uid === uid);
+    const name = (own && state.profile?.displayName) || like.displayName;
+    const item = document.createElement("li");
+    const row = createElement(own ? "button" : "div", "reaction-row");
+    const avatar = createElement("span", "reaction-avatar");
+    avatar.append(createAvatar(name, (own && accountPhotoURL) || like.photoURL));
+    const copy = createElement("span", "reaction-copy");
+    copy.append(createElement("strong", "", name));
+    const heart = createElement("span", "like-heart");
+    heart.setAttribute("aria-hidden", "true");
+    row.append(avatar, copy, heart);
+    item.append(row);
+    if (own) {
+      row.type = "button";
+      row.id = "remove-own-like";
+      copy.append(createElement("span", "", "Press to remove"));
+      fragment.prepend(item);
+    } else {
+      fragment.append(item);
+    }
+  }
+  reactionList.replaceChildren(fragment);
+  if (refocus) (reactionList.querySelector("button") || closeReactions).focus({ preventScroll: true });
 }
 
-function closeOwnLikeDialog(restoreFocus = true) {
-  if (!ownLikeDialog.open) return;
-  const previous = openLike;
-  openLike = null;
-  closeSheet(ownLikeDialog, {
+function showReactionsDialog(button, shareId, bubbleKey, likes) {
+  lastMessageTap = null;
+  selectedReactionBubble = { buttonId: button.id, shareId, bubbleKey, playlistId: state.activePlaylist.id };
+  renderReactionList(likes);
+  openSheet(reactionsDialog);
+}
+
+function closeReactionsDialog(restoreFocus = true) {
+  if (!reactionsDialog.open) return;
+  const previous = selectedReactionBubble;
+  selectedReactionBubble = null;
+  closeSheet(reactionsDialog, {
     immediate: !restoreFocus,
     onClose() {
+      reactionList.replaceChildren();
       if (!restoreFocus || !previous || previous.playlistId !== state.activePlaylist?.id) return;
       const button = document.getElementById(previous.buttonId);
       const bubble = button?.closest(".message-bubble");
@@ -1284,17 +1328,18 @@ function closeOwnLikeDialog(restoreFocus = true) {
   });
 }
 
-$("#close-own-like").addEventListener("click", () => closeOwnLikeDialog());
-ownLikeDialog.addEventListener("cancel", event => {
+closeReactions.addEventListener("click", () => closeReactionsDialog());
+reactionsDialog.addEventListener("cancel", event => {
   event.preventDefault();
-  closeOwnLikeDialog();
+  closeReactionsDialog();
 });
-removeOwnLike.addEventListener("click", () => {
-  const selection = openLike;
-  if (selection && selection.uid === state.user?.uid && selection.playlistId === state.activePlaylist?.id) {
-    void removeBubbleLike(selection.shareId, selection.bubbleKey);
-  }
-  closeOwnLikeDialog();
+reactionList.addEventListener("click", event => {
+  if (!event.target.closest("#remove-own-like")) return;
+  const selected = selectedReactionBubble;
+  if (!selected || selected.playlistId !== state.activePlaylist?.id || !state.user ||
+      !getBubbleLikes(selected.shareId, selected.bubbleKey).some(like => like.uid === state.user.uid)) return;
+  void removeBubbleLike(selected.shareId, selected.bubbleKey);
+  closeReactionsDialog();
 });
 
 const doubleTapInterval = 450;
@@ -1400,13 +1445,13 @@ feedList.addEventListener("click", event => {
   const article = button.closest(".feed-item");
   if (button.matches(".share-actions-toggle")) {
     toggleShareActions(article, null);
-  } else if (button.matches(".message-like")) {
+  } else if (button.matches(".message-like, .message-add-like")) {
     const bubble = button.closest(".message-bubble");
     const { shareId } = article.dataset;
     const { bubbleKey } = bubble.dataset;
     clearShareActions();
-    const ownLike = getBubbleLikes(shareId, bubbleKey).find(like => like.uid === state.user?.uid);
-    if (ownLike) showOwnLikeDialog(button, shareId, bubbleKey, ownLike);
+    const likes = getBubbleLikes(shareId, bubbleKey);
+    if (likes.length && button.matches(".message-like")) showReactionsDialog(button, shareId, bubbleKey, likes);
     else void addBubbleLikeForViewer(shareId, bubbleKey);
   }
 });
@@ -1549,7 +1594,7 @@ function renderShare({ share, tracks, note }, previousShare, nextShare) {
 
 function renderFeed() {
   const focused = document.activeElement;
-  const focusedActionId = focused?.matches(".message-like, .share-actions-toggle, .delete-share") ? focused.id : "";
+  const focusedActionId = focused?.matches(".message-like, .message-add-like, .share-actions-toggle, .delete-share") ? focused.id : "";
   clearFeedMessages();
   feedStatus.textContent = "";
   const entries = state.shares.map(share => ({
@@ -1560,7 +1605,7 @@ function renderFeed() {
   if (!entries.length) {
     state.selectedShareAction = null;
     feedList.append(createElement("p", "empty-feed", "No songs yet."));
-    closeOwnLikeDialog();
+    closeReactionsDialog();
     return;
   }
   const fragment = document.createDocumentFragment();
@@ -1568,7 +1613,7 @@ function renderFeed() {
     fragment.append(renderShare(entry, entries[index - 1]?.share, entries[index + 1]?.share));
   });
   feedList.append(fragment);
-  if (openLike && !document.getElementById(openLike.buttonId)) closeOwnLikeDialog();
+  if (selectedReactionBubble && !document.getElementById(selectedReactionBubble.buttonId)) closeReactionsDialog();
   if (state.selectedShareAction && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareAction = null;
   if (focusedActionId) document.getElementById(focusedActionId)?.focus({ preventScroll: true });
   updatePlaybackUI();
@@ -1757,7 +1802,7 @@ async function finishInitialRouteLoad() {
 // Share the cover between a history lookup and the view it resolves to.
 // Each navigation owns its reveal, so late snapshots can't dismiss a newer one.
 function coverNavigation(label, startedAt) {
-  closeOwnLikeDialog(false);
+  closeReactionsDialog(false);
   if (state.initialRouteLoading && !state.initialRouteRevealed) return null;
   const root = document.documentElement;
   const previous = navigationMotion;
@@ -1995,7 +2040,7 @@ function clearCommunitySubscription() {
 
 function clearPlaylistSubscriptions() {
   activeMessagePress = lastMessageTap = null;
-  closeOwnLikeDialog(false);
+  closeReactionsDialog(false);
   clearFeedSubscription();
   playlistLikes?.close();
   playlistLikes = null;
