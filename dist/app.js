@@ -1876,9 +1876,11 @@ function renderPlaylistCard(playlist, { community = false } = {}) {
   const metadata = createElement("span", "playlist-card-meta");
   metadata.append(
     createElement("span", "", `by ${ownerCopy}`),
-    createElement("span", "", songTotalLabel(playlist.id)),
-    createElement("span", "playlist-visibility-label", isPublicPlaylist(playlist) ? "Public" : "Private")
+    createElement("span", "", songTotalLabel(playlist.id))
   );
+  if (!isPublicPlaylist(playlist)) {
+    metadata.append(createElement("span", "playlist-visibility-label", "Private"));
+  }
   copy.append(
     createElement("strong", "", cleanText(playlist.playlistName, 60) || "Untitled playlist"),
     metadata
