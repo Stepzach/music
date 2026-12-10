@@ -1387,16 +1387,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes dialog-in {
-  from { opacity: 0; transform: translateY(10px) scale(.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
@@ -1808,6 +1798,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 }
 
 .inline-form {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -1833,9 +1824,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   to { opacity: 0; transform: translateY(-5px); }
 }
 
-.playlist-fields,
-.playlist-gate { grid-area: 2 / 1; }
-
 .playlist-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1847,21 +1835,21 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   border: 0;
 }
 
-.playlist-fields:disabled {
-  opacity: .12;
-  filter: blur(3px);
-  pointer-events: none;
-  user-select: none;
-}
-
+.playlist-fields:disabled,
 .playlist-gate { display: none; }
 
+.inline-form-heading:has(+ .playlist-fields:disabled) {
+  position: absolute;
+  inset: 5px 12px auto auto;
+  grid-column: auto;
+  width: 26px;
+}
+
+.inline-form-heading:has(+ .playlist-fields:disabled) .inline-form-title { display: none; }
+
 .playlist-fields:disabled + .playlist-gate {
-  position: relative;
   display: grid;
-  min-height: 100px;
-  padding: 8px;
-  place-content: center;
+  padding: 8px 36px;
   justify-items: center;
   gap: 10px;
   text-align: center;
@@ -2217,48 +2205,124 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   margin: 0;
 }
 
+html:has(.popup-dialog[open]) { overflow: hidden; }
+
 .popup-dialog {
-  width: min(360px, calc(100vw - 32px));
-  margin: auto;
+  --sheet-padding: clamp(18px, 3vw, 30px);
+  --sheet-gutter: max(var(--sheet-padding), calc((100% - 480px) / 2));
+  --sheet-top-gap: max(24px, env(safe-area-inset-top));
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  min-height: 75vh;
+  min-height: 75dvh;
+  max-height: calc(100vh - var(--sheet-top-gap));
+  max-height: calc(100dvh - var(--sheet-top-gap));
+  margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  overflow: hidden;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
   background: var(--surface);
-  box-shadow: 0 16px 50px rgba(0, 0, 0, .16);
+  box-shadow: 0 -4px 28px rgba(0, 0, 0, .12);
   color: var(--ink);
 }
 
-.auth-dialog {
-  width: min(400px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 .popup-dialog[open] {
-  transform-origin: 50% 50%;
-  animation: dialog-in .24s cubic-bezier(.22, .8, .3, 1) both;
+  display: flex;
+  flex-direction: column;
 }
 
 .popup-dialog::backdrop { background: rgba(0, 0, 0, .28); }
 
-.popup-dialog[open]::backdrop { animation: backdrop-in .2s ease both; }
+/* The underlying sheet already dims the page during a nested confirmation. */
+html:has(#account-dialog[open]) #sign-out-confirmation::backdrop,
+html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
+  background: transparent;
+}
 
-.popup-dialog-card { padding: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sheet-slide-in {
+    from { transform: var(--sheet-start, translateY(100%)); }
+    to { transform: none; }
+  }
+  @keyframes sheet-slide-out {
+    from { transform: var(--sheet-start, translateY(0)); }
+    to { transform: translateY(100%); }
+  }
+  @keyframes sheet-backdrop-in {
+    from { opacity: 0; }
+  }
+  @keyframes sheet-backdrop-out {
+    to { opacity: 0; }
+  }
+
+  .popup-dialog[open]:not(.is-sheet-closing) {
+    animation: sheet-slide-in .3s cubic-bezier(.2, .75, .25, 1) both;
+  }
+  .popup-dialog[open].is-sheet-closing {
+    animation: sheet-slide-out .22s cubic-bezier(.4, 0, .8, .35) both;
+  }
+  .popup-dialog[open]::backdrop { animation: sheet-backdrop-in .3s ease-out both; }
+  .popup-dialog[open].is-sheet-closing::backdrop { animation: sheet-backdrop-out .22s ease-in both; }
+}
+
+.popup-dialog-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 max(var(--sheet-gutter), env(safe-area-inset-right))
+    max(var(--sheet-padding), calc(env(safe-area-inset-bottom) + 12px))
+    max(var(--sheet-gutter), env(safe-area-inset-left));
+}
 
 .popup-dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  padding-top: var(--sheet-padding);
+  background: var(--surface);
 }
 
 .popup-dialog-heading h2 { font-size: 23px; }
 
+.own-like-dialog .popup-dialog-heading { margin: 0 2px 8px; }
+.own-like-dialog h2 { font-size: 19px; }
+
+.own-like-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--tint);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: start;
+}
+
+.own-like-row:hover { background: color-mix(in srgb, var(--line) 65%, var(--tint)); }
+.own-like-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#own-like-avatar { display: grid; --avatar-size: 38px; }
+.own-like-copy { display: grid; gap: 3px; font-size: 14px; color: var(--muted); }
+.own-like-copy strong { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
+.own-like-row .like-heart { font-size: 21px; }
+
 .dialog-close {
   display: grid;
-  width: 27px;
-  height: 27px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   flex: 0 0 auto;
   place-items: center;
@@ -2376,13 +2440,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 }
 
 .settings-form .share-button { width: 100%; }
-
-#playlist-settings-dialog {
-  width: min(420px, calc(100vw - 32px));
-  max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 
 #playlist-settings-title:focus { outline: none; }
 #playlist-appearance { display: grid; gap: 12px; }
@@ -2667,27 +2724,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 @media (prefers-reduced-motion: no-preference) {
   #playlist-push-skeleton { animation: notification-pulse 1.4s ease-in-out infinite alternate; }
   @keyframes notification-pulse { to { opacity: .45; } }
-}
-
-.account-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  height: fit-content;
-  max-height: calc(100dvh - 32px);
-  overflow: hidden;
-}
-
-#account-profile-content { overflow-y: auto; }
-
-#account-profile-content[inert] { visibility: hidden; }
-
-/* The profile sets the size for both views, even with an open name editor. */
-#sign-out-confirmation {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: safe center;
-  overflow-y: auto;
 }
 
 #sign-out-status:not(:empty) { margin-top: 10px; }

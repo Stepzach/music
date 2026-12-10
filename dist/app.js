@@ -32,10 +32,11 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261210-notification-copy";
+} from "./notifications.js?v=20261210-bottom-sheets";
 
+import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
 import { createAvatar, safeAvatarURL } from "./avatars.js";
-import { watchPlaylistLikes } from "./likes.js?v=20261210-message-likes";
+import { watchPlaylistLikes } from "./likes.js?v=20261210-like-details";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -52,6 +53,9 @@ const shareStatus = $("#share-status");
 const noteInput = $("#song-note");
 const feedStatus = $("#feed-status");
 const feedList = $("#feed-list");
+const ownLikeDialog = $("#own-like-dialog");
+const removeOwnLike = $("#remove-own-like");
+let openLike = null;
 const toastRoot = $("#toast-root");
 const themeToggle = $("#theme-toggle");
 const themeColor = $("meta[name='theme-color']");
@@ -89,8 +93,8 @@ const accountEditName = $("#account-edit-name");
 const accountSaveButton = $("#account-save");
 const accountStatus = $("#account-status");
 const accountSignOut = $("#account-sign-out");
-const accountProfileContent = $("#account-profile-content");
 const signOutConfirmation = $("#sign-out-confirmation");
+const closeSignOutConfirmation = $("#close-sign-out-confirmation");
 const cancelSignOut = $("#cancel-sign-out");
 const confirmSignOut = $("#confirm-sign-out");
 const signOutStatus = $("#sign-out-status");
@@ -250,7 +254,15 @@ function getBubbleLikes(shareId, bubbleKey) {
   return playlistLikes?.get(shareId, bubbleKey) || [];
 }
 
-async function toggleBubbleLike(shareId, bubbleKey) {
+function toggleBubbleLike(shareId, bubbleKey) {
+  return updateBubbleLike(shareId, bubbleKey, "toggle");
+}
+
+function removeBubbleLike(shareId, bubbleKey) {
+  return updateBubbleLike(shareId, bubbleKey, "remove");
+}
+
+async function updateBubbleLike(shareId, bubbleKey, action) {
   if (!state.user) {
     openGuestAuth();
     return;
@@ -259,7 +271,7 @@ async function toggleBubbleLike(shareId, bubbleKey) {
   if (!store || !state.activePlaylist || (!isPublicPlaylist(state.activePlaylist) && !isActivePlaylistMember())) return;
   const uid = state.user.uid;
   try {
-    await store.toggle(shareId, bubbleKey, { uid, displayName: state.profile?.displayName || "", photoURL: accountPhotoURL });
+    await store[action](shareId, bubbleKey, { uid, displayName: state.profile?.displayName || "", photoURL: accountPhotoURL });
   } catch (error) {
     if (store !== playlistLikes || state.user?.uid !== uid) return;
     console.error("Could not save the message like.", error);
@@ -1186,31 +1198,40 @@ function paintBubbleLike(bubble, shareId) {
   const likes = getBubbleLikes(shareId, bubble.dataset.bubbleKey);
   const count = likes.length;
   bubble.classList.toggle("has-likes", count > 0);
-  button.setAttribute("aria-pressed", String(likes.some(like => like.uid === state.user?.uid)));
+  const likedByViewer = likes.some(like => like.uid === state.user?.uid);
+  button.setAttribute("aria-pressed", String(likedByViewer));
+  button.setAttribute("aria-label", `${likedByViewer ? "View your like on" : "Like"} ${button.dataset.subject}`);
+  if (likedByViewer) {
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-controls", ownLikeDialog.id);
+  } else {
+    button.removeAttribute("aria-haspopup");
+    button.removeAttribute("aria-controls");
+  }
   const summary = count > 3 ? `${count} likes` : likes.map(like => like.displayName).join(", ");
   button.setAttribute("aria-description", count > 0 && count <= 3 ? `Liked by ${summary}` : summary);
   button.title = count && count <= 3 ? `Liked by ${summary}` : button.getAttribute("aria-label");
-  button.replaceChildren(createElement("span", "like-heart"));
   if (count <= 3) {
+    button.replaceChildren(createElement("span", "like-heart"));
     for (const like of likes) button.append(createAvatar(like.displayName, like.photoURL));
   } else {
-    button.append(createElement("span", "like-count", `${count}×`));
+    button.replaceChildren(createElement("span", "like-count", `${count}×`));
   }
   // Keep even a one-character note wide enough for its attached badge.
   if (count) {
-    const badgeWidth = count <= 3 ? 40 + 19 * count : 44 + String(count).length * 8;
+    const badgeWidth = count <= 3 ? 40 + 19 * count : 28 + String(count).length * 8;
     bubble.style.setProperty("--like-width", `${badgeWidth}px`);
   } else {
     bubble.style.removeProperty("--like-width");
   }
 }
 
-function addBubbleLike(bubble, shareId, key, label) {
+function addBubbleLike(bubble, shareId, key, subject) {
   bubble.dataset.bubbleKey = key;
   const button = createElement("button", "message-like");
   button.type = "button";
   button.id = `like-${shareId}-${key}`;
-  button.setAttribute("aria-label", label);
+  button.dataset.subject = subject;
   bubble.append(button);
   paintBubbleLike(bubble, shareId);
 }
@@ -1220,7 +1241,59 @@ function refreshMessageLikes(shareId) {
   for (const bubble of container?.querySelectorAll(".message-bubble[data-bubble-key]") || []) {
     paintBubbleLike(bubble, bubble.closest(".feed-item").dataset.shareId);
   }
+  if (openLike && (!shareId || openLike.shareId === shareId) &&
+      !getBubbleLikes(openLike.shareId, openLike.bubbleKey).some(like => like.uid === openLike.uid)) {
+    closeOwnLikeDialog();
+  }
 }
+
+function showOwnLikeDialog(button, shareId, bubbleKey, like) {
+  lastMessageTap = null;
+  openLike = { buttonId: button.id, shareId, bubbleKey, uid: like.uid, playlistId: state.activePlaylist.id };
+  const name = state.profile?.displayName || like.displayName || state.user?.displayName || "You";
+  $("#own-like-avatar").replaceChildren(createAvatar(name, accountPhotoURL || like.photoURL));
+  $("#own-like-name").textContent = name;
+  openSheet(ownLikeDialog);
+}
+
+function closeOwnLikeDialog(restoreFocus = true) {
+  if (!ownLikeDialog.open) return;
+  const previous = openLike;
+  openLike = null;
+  closeSheet(ownLikeDialog, {
+    immediate: !restoreFocus,
+    onClose() {
+      if (!restoreFocus || !previous || previous.playlistId !== state.activePlaylist?.id) return;
+      const button = document.getElementById(previous.buttonId);
+      const bubble = button?.closest(".message-bubble");
+      let target = button;
+      if (!bubble?.classList.contains("has-likes")) {
+        target = bubble || $("#feed");
+        target.tabIndex = -1;
+      }
+      target.focus({ preventScroll: true });
+    },
+  });
+}
+
+$("#close-own-like").addEventListener("click", () => closeOwnLikeDialog());
+ownLikeDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  closeOwnLikeDialog();
+});
+ownLikeDialog.addEventListener("click", event => {
+  if (event.target !== ownLikeDialog) return;
+  const bounds = ownLikeDialog.getBoundingClientRect();
+  if (event.clientY < bounds.top || event.clientY > bounds.bottom ||
+      event.clientX < bounds.left || event.clientX > bounds.right) closeOwnLikeDialog();
+});
+removeOwnLike.addEventListener("click", () => {
+  const selection = openLike;
+  if (selection && selection.uid === state.user?.uid && selection.playlistId === state.activePlaylist?.id) {
+    void removeBubbleLike(selection.shareId, selection.bubbleKey);
+  }
+  closeOwnLikeDialog();
+});
 
 let lastMessageTap = null;
 feedList.addEventListener("mousedown", event => {
@@ -1254,7 +1327,12 @@ feedList.addEventListener("click", (event) => {
     if (badgeTap || repeated) {
       if (previous) setShareActionsExpanded(previous, false);
       state.selectedShareAction = null;
-      if (!badgeTap || !repeated) void toggleBubbleLike(article.dataset.shareId, bubble.dataset.bubbleKey);
+      const { shareId } = article.dataset;
+      const { bubbleKey } = bubble.dataset;
+      if (badgeTap && repeated) return;
+      const ownLike = badgeTap && getBubbleLikes(shareId, bubbleKey).find(like => like.uid === state.user?.uid);
+      if (ownLike) showOwnLikeDialog(button, shareId, bubbleKey, ownLike);
+      else void toggleBubbleLike(shareId, bubbleKey);
       return;
     }
   } else {
@@ -1344,12 +1422,12 @@ function renderShare({ share, tracks, note }, previousShare, nextShare) {
       providers.append(link);
     });
     row.append(play, cover, copy, providers);
-    addBubbleLike(row, share.id, String(index), `Like ${track.title} by ${track.artist}`);
+    addBubbleLike(row, share.id, String(index), `${track.title} by ${track.artist}`);
     messages.append(row);
   });
   if (note) {
     const message = createElement("p", "note message-bubble", note);
-    addBubbleLike(message, share.id, "note", `Like note from ${authorName}`);
+    addBubbleLike(message, share.id, "note", `note from ${authorName}`);
     messages.append(message);
   }
   if (meta.childElementCount) article.append(meta);
@@ -1380,6 +1458,7 @@ function renderFeed() {
   if (!entries.length) {
     state.selectedShareAction = null;
     feedList.append(createElement("p", "empty-feed", "No songs yet."));
+    closeOwnLikeDialog();
     return;
   }
   const fragment = document.createDocumentFragment();
@@ -1387,6 +1466,7 @@ function renderFeed() {
     fragment.append(renderShare(entry, entries[index - 1]?.share, entries[index + 1]?.share));
   });
   feedList.append(fragment);
+  if (openLike && !document.getElementById(openLike.buttonId)) closeOwnLikeDialog();
   if (state.selectedShareAction && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareAction = null;
   if (focusedActionId) document.getElementById(focusedActionId)?.focus({ preventScroll: true });
   updatePlaybackUI();
@@ -1575,6 +1655,7 @@ async function finishInitialRouteLoad() {
 // Share the cover between a history lookup and the view it resolves to.
 // Each navigation owns its reveal, so late snapshots can't dismiss a newer one.
 function coverNavigation(label, startedAt) {
+  closeOwnLikeDialog(false);
   if (state.initialRouteLoading && !state.initialRouteRevealed) return null;
   const root = document.documentElement;
   const previous = navigationMotion;
@@ -1733,15 +1814,15 @@ function showAuth(mode = "signUp") {
     authSwitch.textContent = "Already have an account? Sign in";
   }
 
-  if (!authDialog.open) {
+  if (!isSheetOpen(authDialog)) {
     if (homeView.hidden && playlistView.hidden) backToHome({ updateRoute: false });
-    authDialog.showModal();
+    openSheet(authDialog);
     authTitle.focus({ preventScroll: true });
   }
 }
 
 function openGuestAuth() {
-  if (state.user || authDialog.open) return;
+  if (state.user || isSheetOpen(authDialog)) return;
   const panel = !createPlaylistForm.hidden ? "create" : !joinPlaylistForm.hidden ? "join" : null;
   window.history.pushState({ ...window.history.state, resonanceAuth: { mode: "signUp", panel } }, "");
   showAuth("signUp");
@@ -1749,7 +1830,7 @@ function openGuestAuth() {
 
 function restoreGuestAuth() {
   const entry = window.history.state?.resonanceAuth;
-  if (state.user || !entry || authDialog.open) return;
+  if (state.user || !entry || isSheetOpen(authDialog)) return;
   if (!homeView.hidden && ((entry.panel === "create" && createPlaylistForm.hidden)
     || (entry.panel === "join" && joinPlaylistForm.hidden))) {
     showHomePanel(entry.panel);
@@ -1757,9 +1838,9 @@ function restoreGuestAuth() {
   showAuth(entry.mode === "signIn" ? "signIn" : "signUp");
 }
 
-function closeAuthDialog() {
+function closeAuthDialog(immediate = false) {
   if (!authDialog.open) return;
-  authDialog.close();
+  closeSheet(authDialog, { immediate });
   passwordResetAttempt = null;
   authPasswordInput.value = "";
   pendingGoogleLink = null;
@@ -1770,7 +1851,7 @@ function closeAuthDialog() {
 }
 
 function dismissGuestAuth() {
-  if (state.user || !authDialog.open) return;
+  if (state.user || !isSheetOpen(authDialog)) return;
   closeAuthDialog();
   if (window.history.state?.resonanceAuth) window.history.back();
   else clearPlaylistRoute({ replace: true });
@@ -1797,6 +1878,7 @@ function clearCommunitySubscription() {
 }
 
 function clearPlaylistSubscriptions() {
+  closeOwnLikeDialog(false);
   clearFeedSubscription();
   playlistLikes?.close();
   playlistLikes = null;
@@ -1812,11 +1894,9 @@ function clearPlaylistSubscriptions() {
   composer.hidden = false;
   shareContent.hidden = false;
   renamePlaylistStatus.textContent = "";
-  if (inviteDialog.open) inviteDialog.close();
-  if (leavePlaylistDialog.open) leavePlaylistDialog.close();
-  if (deleteShareDialog.open) deleteShareDialog.close();
-  if (deletePlaylistDialog.open) deletePlaylistDialog.close();
-  if (playlistSettingsDialog.open) playlistSettingsDialog.close();
+  for (const dialog of [inviteDialog, leavePlaylistDialog, deleteShareDialog, deletePlaylistDialog, playlistSettingsDialog]) {
+    closeSheet(dialog, { immediate: true });
+  }
   state.pendingShareDeletion = null;
 }
 
@@ -2435,7 +2515,7 @@ async function openPlaylistFromRoute() {
 
 async function showResolvedDestination() {
   if (state.user) {
-    closeAuthDialog();
+    closeAuthDialog(true);
     if (window.history.state?.resonanceAuth) window.history.back();
   }
   if (notificationRoute() || playlistRouteCode()) {
@@ -2651,21 +2731,20 @@ function setDeleteShareDialogOpen(open, share = null, button = null) {
   if (open) {
     if (!share || !button || !canDeleteShare(share)) return;
     state.pendingShareDeletion = { share, button };
-    if (!deleteShareDialog.open) deleteShareDialog.showModal();
+    openSheet(deleteShareDialog);
     return;
   }
   state.pendingShareDeletion = null;
-  if (deleteShareDialog.open) deleteShareDialog.close();
+  closeSheet(deleteShareDialog);
 }
 
 function setDeletePlaylistDialogOpen(open) {
   if (open) {
     if (!state.activePlaylist || !canManageActivePlaylist()) return;
-    if (playlistSettingsDialog.open) playlistSettingsDialog.close();
-    if (!deletePlaylistDialog.open) deletePlaylistDialog.showModal();
+    openSheet(deletePlaylistDialog);
     return;
   }
-  if (deletePlaylistDialog.open) deletePlaylistDialog.close();
+  closeSheet(deletePlaylistDialog);
 }
 
 function setInviteDialogOpen(open) {
@@ -2673,10 +2752,10 @@ function setInviteDialogOpen(open) {
     if (!isActivePlaylistMember() || !cleanText(state.activePlaylist?.inviteCode, 4)) return;
     inviteShareStatus.textContent = "";
     shareInviteLinkLabel.textContent = navigator.share ? "Share link" : "Copy link";
-    if (!inviteDialog.open) inviteDialog.showModal();
+    openSheet(inviteDialog);
     return;
   }
-  if (inviteDialog.open) inviteDialog.close();
+  closeSheet(inviteDialog);
 }
 
 function playlistShareUrl(playlist = state.activePlaylist) {
@@ -2719,10 +2798,10 @@ async function shareActiveInviteLink() {
 function setLeavePlaylistDialogOpen(open) {
   if (open) {
     if (!state.activePlaylist || !isActivePlaylistMember() || isActivePlaylistOwner()) return;
-    if (!leavePlaylistDialog.open) leavePlaylistDialog.showModal();
+    openSheet(leavePlaylistDialog);
     return;
   }
-  if (leavePlaylistDialog.open) leavePlaylistDialog.close();
+  closeSheet(leavePlaylistDialog);
 }
 
 const dancerDescriptions = [
@@ -2798,8 +2877,9 @@ function setPlaylistSettingsOpen(open) {
     renamePlaylistName.defaultValue = cleanText(state.activePlaylist?.playlistName, 60);
     renamePlaylistName.value = renamePlaylistName.defaultValue;
     prepareAppearanceEditor();
-    if (!playlistSettingsDialog.open) playlistSettingsDialog.showModal();
+    openSheet(playlistSettingsDialog);
     window.setTimeout(() => {
+      if (!isSheetOpen(playlistSettingsDialog)) return;
       if (matchMedia("(pointer: coarse)").matches) {
         $("#playlist-settings-title").focus();
       } else {
@@ -2809,7 +2889,7 @@ function setPlaylistSettingsOpen(open) {
     }, 0);
     return;
   }
-  if (playlistSettingsDialog.open) playlistSettingsDialog.close();
+  closeSheet(playlistSettingsDialog);
 }
 
 function setAccountBusy(busy) {
@@ -2833,18 +2913,16 @@ function setNameEditing(editing) {
 }
 
 function setSignOutConfirmation(open) {
-  accountProfileContent.inert = open;
-  signOutConfirmation.hidden = !open;
-  accountDialog.setAttribute("aria-labelledby", open ? "sign-out-confirmation-title" : "account-dialog-title");
-  if (open) accountDialog.setAttribute("aria-describedby", "sign-out-warning");
-  else accountDialog.removeAttribute("aria-describedby");
+  if (!open) {
+    closeSheet(signOutConfirmation);
+    return;
+  }
   signOutStatus.textContent = "";
   confirmSignOut.disabled = false;
   cancelSignOut.disabled = false;
-  if (accountDialog.open) {
-    const focusTarget = open ? cancelSignOut : accountSignOut;
-    focusTarget.focus({ preventScroll: true });
-  }
+  closeSignOutConfirmation.disabled = false;
+  openSheet(signOutConfirmation);
+  cancelSignOut.focus({ preventScroll: true });
 }
 
 function setAccountDialogOpen(open) {
@@ -2855,14 +2933,12 @@ function setAccountDialogOpen(open) {
     accountPictureFile.value = "";
     renderAccountPictures();
     setNameEditing(false);
-    if (!accountDialog.open) {
-      setSignOutConfirmation(false);
-      accountDialog.showModal();
-    }
+    openSheet(accountDialog);
     if (state.user) void refreshPlaylistNotifications();
     return;
   }
-  if (accountDialog.open) accountDialog.close();
+  closeSheet(signOutConfirmation, { immediate: true });
+  closeSheet(accountDialog);
 }
 
 async function prepareProfilePicture(file) {
@@ -3035,7 +3111,7 @@ async function activateUser(user) {
   }
 
   if (state.user && state.user.uid !== user?.uid) {
-    closeAuthDialog();
+    closeAuthDialog(true);
     showHomePanel(null);
     createPlaylistForm.reset();
     joinPlaylistForm.reset();
@@ -3045,7 +3121,8 @@ async function activateUser(user) {
   clearPlaylistDraft();
   clearMembershipSubscription();
   clearCommunitySubscription();
-  if (accountDialog.open) accountDialog.close();
+  closeSheet(signOutConfirmation, { immediate: true });
+  closeSheet(accountDialog, { immediate: true });
   state.activePlaylist = null;
   state.shares = [];
   state.memberships = [];
@@ -3122,7 +3199,7 @@ authSwitch.addEventListener("click", () => {
 });
 
 authForgotPassword.addEventListener("click", async () => {
-  if (state.authMode !== "signIn" || !authDialog.open || authForgotPassword.disabled) return;
+  if (state.authMode !== "signIn" || !isSheetOpen(authDialog) || authForgotPassword.disabled) return;
   const email = authEmailInput.value.trim();
   if (!email || !authEmailInput.checkValidity()) {
     authStatus.textContent = "Enter your email address above to get a password reset link.";
@@ -3233,9 +3310,10 @@ authForm.addEventListener("submit", async (event) => {
 
 async function handleSignOut() {
   const uid = auth.currentUser?.uid;
-  if (!uid || !accountDialog.open || signOutConfirmation.hidden || confirmSignOut.disabled) return;
+  if (!uid || !isSheetOpen(signOutConfirmation) || confirmSignOut.disabled) return;
   confirmSignOut.disabled = true;
   cancelSignOut.disabled = true;
+  closeSignOutConfirmation.disabled = true;
   signOutStatus.textContent = "Signing out…";
   try {
     await clearPlaylistNotificationsOnSignOut();
@@ -3244,10 +3322,11 @@ async function handleSignOut() {
     if (!auth.currentUser || auth.currentUser.uid === uid) setAccountDialogOpen(false);
   } catch (error) {
     console.error(error);
-    if (auth.currentUser?.uid !== uid || !accountDialog.open || signOutConfirmation.hidden) return;
+    if (auth.currentUser?.uid !== uid || !isSheetOpen(signOutConfirmation)) return;
     signOutStatus.textContent = "Couldn’t sign out. Try again.";
     confirmSignOut.disabled = false;
     cancelSignOut.disabled = false;
+    closeSignOutConfirmation.disabled = false;
     confirmSignOut.focus({ preventScroll: true });
     void refreshPlaylistNotifications({ force: true });
   }
@@ -3257,11 +3336,10 @@ accountTrigger.addEventListener("click", () => setAccountDialogOpen(true));
 closeAccountDialog.addEventListener("click", () => setAccountDialogOpen(false));
 accountSignOut.addEventListener("click", () => setSignOutConfirmation(true));
 cancelSignOut.addEventListener("click", () => setSignOutConfirmation(false));
+closeSignOutConfirmation.addEventListener("click", () => setSignOutConfirmation(false));
 confirmSignOut.addEventListener("click", handleSignOut);
-accountDialog.addEventListener("cancel", (event) => {
-  if (signOutConfirmation.hidden) return;
-  event.preventDefault();
-  if (!confirmSignOut.disabled) setSignOutConfirmation(false);
+signOutConfirmation.addEventListener("cancel", (event) => {
+  if (confirmSignOut.disabled) event.preventDefault();
 });
 accountEditName.addEventListener("click", () => {
   accountStatus.textContent = "";
@@ -3445,7 +3523,18 @@ confirmDeleteShare.addEventListener("click", () => {
   if (pendingDeletion) void deleteShare(pendingDeletion.share, pendingDeletion.button);
 });
 deleteShareDialog.addEventListener("close", () => {
+  if (deleteShareDialog.open) return;
   state.pendingShareDeletion = null;
+  const selection = state.selectedShareAction;
+  if (!selection) return;
+  state.selectedShareAction = null;
+  const toggle = document.getElementById(`action-toggle-share-${selection.shareId}`);
+  const article = toggle?.closest(".feed-item");
+  if (!article) return;
+  const remove = article.querySelector(".delete-share");
+  const restoreFocus = document.activeElement === remove || document.activeElement === document.body;
+  setShareActionsExpanded(article, false);
+  if (restoreFocus) toggle.focus({ preventScroll: true });
 });
 openPlaylistSettings.addEventListener("click", () => setPlaylistSettingsOpen(true));
 closePlaylistSettings.addEventListener("click", () => setPlaylistSettingsOpen(false));
@@ -3497,6 +3586,7 @@ deletePlaylistButton.addEventListener("click", () => {
 closeDeletePlaylistDialog.addEventListener("click", () => setDeletePlaylistDialogOpen(false));
 cancelDeletePlaylist.addEventListener("click", () => setDeletePlaylistDialogOpen(false));
 confirmDeletePlaylist.addEventListener("click", () => {
+  closeSheet(playlistSettingsDialog, { immediate: true });
   setDeletePlaylistDialogOpen(false);
   void deleteActivePlaylist();
 });
@@ -3509,7 +3599,7 @@ window.addEventListener("popstate", () => {
   const sameRoute = currentRouteURL === window.location.href;
   currentRouteURL = window.location.href;
   if (state.user && !state.profile) return;
-  closeAuthDialog();
+  closeAuthDialog(!sameRoute);
   // A signed-in visitor can revisit an old auth history entry with Forward.
   if (state.user && window.history.state?.resonanceAuth) {
     const { resonanceAuth, ...otherState } = window.history.state;

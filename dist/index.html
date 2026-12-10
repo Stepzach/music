@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="Shared playlists for the people you love." />
     <meta id="og-title" property="og:title" content="Resonance" />
@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-message-likes" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-bottom-sheets" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -127,7 +127,7 @@
                 <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
               </fieldset>
               <div id="create-playlist-gate" class="playlist-gate">
-                <p>Log in or sign up to create a playlist</p>
+                <p>Log in or sign up to continue</p>
                 <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
               </div>
             </form>
@@ -146,7 +146,7 @@
                 <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
               </fieldset>
               <div id="join-playlist-gate" class="playlist-gate">
-                <p>Log in or sign up to join a playlist</p>
+                <p>Log in or sign up to continue</p>
                 <button class="quiet-button" type="button" data-open-auth>Log in or sign up</button>
               </div>
             </form>
@@ -237,6 +237,23 @@
           <div id="feed-status" class="feed-status" aria-live="polite">Loading songs…</div>
           <div id="feed-list" class="feed-list"></div>
         </section>
+
+        <dialog id="own-like-dialog" class="popup-dialog own-like-dialog" aria-labelledby="own-like-title">
+          <div class="popup-dialog-card">
+            <div class="popup-dialog-heading">
+              <h2 id="own-like-title">Your reaction</h2>
+              <button id="close-own-like" class="dialog-close" type="button" aria-label="Close your reaction"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <button id="remove-own-like" class="own-like-row" type="button" autofocus>
+              <span id="own-like-avatar" aria-hidden="true"></span>
+              <span class="own-like-copy">
+                <strong id="own-like-name"></strong>
+                <span>Press to remove</span>
+              </span>
+              <span class="like-heart" aria-hidden="true"></span>
+            </button>
+          </div>
+        </dialog>
 
         <dialog id="invite-dialog" class="popup-dialog" aria-labelledby="invite-dialog-title">
           <div class="popup-dialog-card">
@@ -404,6 +421,7 @@
       <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="push-invitation-title">Enable notifications?</h2>
+          <button id="close-push-invitation" class="dialog-close" type="button" aria-label="Close notification invitation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
         <p id="push-invitation-copy" class="confirmation-copy" aria-live="polite">Get an alert when someone adds a song to one of your private playlists.</p>
         <div class="confirmation-actions">
@@ -458,9 +476,13 @@
         </section>
         <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
       </div>
-      <div id="sign-out-confirmation" class="popup-dialog-card" hidden>
+    </dialog>
+
+    <dialog id="sign-out-confirmation" class="popup-dialog confirmation-dialog" aria-labelledby="sign-out-confirmation-title" aria-describedby="sign-out-warning">
+      <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="sign-out-confirmation-title">Are you sure you want to sign out?</h2>
+          <button id="close-sign-out-confirmation" class="dialog-close" type="button" aria-label="Close sign out confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
         <p id="sign-out-warning" class="confirmation-copy">You could lose access to your playlists if you can’t sign back in to this account.</p>
         <div class="confirmation-actions">
@@ -473,6 +495,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-message-likes"></script>
+    <script type="module" src="./app.js?v=20261210-bottom-sheets"></script>
   </body>
 </html>

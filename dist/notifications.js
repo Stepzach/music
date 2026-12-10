@@ -1,4 +1,5 @@
 import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261210-profile";
+import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
 
 const button = document.querySelector("#playlist-push-button");
 const retryButton = document.querySelector("#playlist-push-retry");
@@ -259,7 +260,7 @@ export async function offerInstalledPlaylistNotifications(uid) {
     // Persist before presenting so dismissing, pressing Escape, or closing the
     // app immediately never causes another invitation on the next launch.
     await cache.put(invitationUrl, new Response("seen"));
-    if (canShow()) invitation.showModal();
+    if (canShow()) openSheet(invitation);
   } catch {
     // If the installation can't retain a decision, the Profile control remains available.
   }
@@ -269,7 +270,7 @@ export function setPlaylistNotificationAccount(user) {
   const uid = user && !user.isAnonymous ? user.uid : null;
   if (device?.uid === uid) return;
   const previous = device;
-  if (invitation.open) invitation.close();
+  closeSheet(invitation, { immediate: true });
   const session = { uid };
   device = session;
   display(session, "", "");
@@ -338,7 +339,8 @@ retryButton.addEventListener("click", () => {
   if (device?.action === "retry") void refreshPlaylistNotifications({ force: true });
 });
 
-invitationDismiss.addEventListener("click", () => invitation.close());
+invitationDismiss.addEventListener("click", () => closeSheet(invitation));
+document.querySelector("#close-push-invitation").addEventListener("click", () => closeSheet(invitation));
 invitationEnable.addEventListener("click", async () => {
   const session = device;
   if (!session || !isCurrent(session) || session.action !== "enable" || session.pending) return;
@@ -347,7 +349,7 @@ invitationEnable.addEventListener("click", async () => {
   invitationDismiss.textContent = "Close";
   invitationCopy.textContent = "Waiting for this device…";
   await enrollment;
-  if (!invitation.open || !isCurrent(session)) return;
+  if (!isSheetOpen(invitation) || !isCurrent(session)) return;
   invitationCopy.textContent = session.action === "retry"
     ? "Couldn’t finish notification setup. Open your profile to try again."
     : status.textContent;

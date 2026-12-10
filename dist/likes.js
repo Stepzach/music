@@ -90,17 +90,17 @@ export function watchPlaylistLikes(playlistId, onChange, onError) {
     });
   }
 
-  async function toggle(shareId, bubbleKey, person) {
+  async function change(shareId, bubbleKey, person, desired) {
     const key = `${shareId}~${bubbleKey}`;
     if (closed) return;
     const inFlight = pending.get(key);
     if (inFlight) {
-      inFlight.liked = !inFlight.liked;
+      inFlight.liked = desired ?? !inFlight.liked;
       onChange(shareId);
       return;
     }
     const intent = {
-      liked: !stored.get(key)?.has(person.uid),
+      liked: desired ?? !stored.get(key)?.has(person.uid),
       person,
     };
     const id = `${key}~${person.uid}`;
@@ -130,7 +130,13 @@ export function watchPlaylistLikes(playlistId, onChange, onError) {
   }
 
   return {
-    get, toggle,
+    get,
+    toggle(shareId, bubbleKey, person) {
+      return change(shareId, bubbleKey, person);
+    },
+    remove(shareId, bubbleKey, person) {
+      return change(shareId, bubbleKey, person, false);
+    },
     close() {
       closed = true;
       unsubscribe();
