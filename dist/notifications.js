@@ -1,4 +1,4 @@
-import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261209-google";
+import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261210-profile";
 
 const button = document.querySelector("#playlist-push-button");
 const retryButton = document.querySelector("#playlist-push-retry");

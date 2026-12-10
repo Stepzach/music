@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261209-panel-close" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-profile" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -334,6 +334,7 @@
             <span>Password</span>
             <input id="auth-password" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters" required />
           </label>
+          <button id="auth-forgot-password" class="text-action compact auth-forgot-password" type="button" hidden>Forgot password?</button>
           <button id="auth-submit" class="share-button" type="submit">Create account</button>
           <div id="auth-google-option" class="google-auth-option">
             <span class="auth-divider">or</span>
@@ -394,7 +395,10 @@
           <p id="account-status" class="form-status" aria-live="polite"></p>
         </form>
         <section class="settings-form profile-notifications" aria-labelledby="playlist-push-label">
-          <p id="playlist-push-label">Playlist notifications</p>
+          <div>
+            <p id="playlist-push-label">Playlist notifications</p>
+            <p id="playlist-push-status" class="form-status" role="status"></p>
+          </div>
           <span id="playlist-push-skeleton" class="theme-toggle" aria-hidden="true" hidden></span>
           <button id="playlist-push-button" class="theme-toggle notification-toggle" type="button" role="switch" aria-labelledby="playlist-push-label" aria-describedby="playlist-push-status" aria-checked="false" hidden>
             <span class="theme-toggle-track" aria-hidden="true">
@@ -404,7 +408,6 @@
             </span>
           </button>
           <button id="playlist-push-retry" class="text-action compact" type="button" hidden>Try again</button>
-          <p id="playlist-push-status" class="form-status" role="status"></p>
         </section>
         <button id="account-sign-out" class="share-button account-sign-out" type="button">Sign out</button>
       </div>
@@ -423,6 +426,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261209-panel-close"></script>
+    <script type="module" src="./app.js?v=20261210-profile"></script>
   </body>
 </html>

@@ -17,6 +17,7 @@ import {
   orderBy,
   query,
   runTransaction,
+  sendPasswordResetEmail,
   serverTimestamp,
   setDoc,
   signInWithEmailAndPassword,
@@ -25,13 +26,13 @@ import {
   updateProfile,
   where,
   writeBatch,
-} from "./firebase.js?v=20261209-google";
+} from "./firebase.js?v=20261210-profile";
 import {
   clearPlaylistNotificationsOnSignOut,
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261209-preload";
+} from "./notifications.js?v=20261210-profile";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 
@@ -70,6 +71,7 @@ const authEmailRow = $("#auth-email-row");
 const authEmailInput = $("#auth-email");
 const authPasswordRow = $("#auth-password-row");
 const authPasswordInput = $("#auth-password");
+const authForgotPassword = $("#auth-forgot-password");
 const authSubmit = $("#auth-submit");
 const authGoogleOption = $("#auth-google-option");
 const authGoogle = $("#auth-google");
@@ -170,6 +172,7 @@ const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 let pendingGoogleLink = null;
 let googleSignInAttempt = null;
+let passwordResetAttempt = null;
 let currentRouteURL = window.location.href;
 
 if ("scrollRestoration" in window.history) {
@@ -1343,7 +1346,8 @@ function readableError(error, fallback = "Something went wrong. Try again.") {
     "auth/operation-not-allowed": "This sign-in option isn’t available right now.",
     "auth/popup-blocked": "Allow pop-ups for this site, then try Google again.",
     "auth/unauthorized-domain": "Google sign-in isn’t configured for this site address.",
-    "auth/network-request-failed": "Check your connection and try signing in again.",
+    "auth/network-request-failed": "Check your connection and try again.",
+    "auth/too-many-requests": "Too many requests. Wait a little and try again.",
     "auth/web-storage-unsupported": "Allow browser storage for this site, then try again.",
     "permission-denied": "You don’t have access to that yet.",
   };
@@ -1414,6 +1418,9 @@ function showAuth(mode = "signUp") {
   authNameRow.hidden = isSignIn;
   authEmailRow.hidden = isProfile;
   authPasswordRow.hidden = isProfile;
+  passwordResetAttempt = null;
+  authForgotPassword.hidden = !isSignIn;
+  authForgotPassword.disabled = authSubmit.disabled;
   authSwitch.hidden = isProfile;
   authGoogleOption.hidden = isProfile;
   authNameInput.disabled = isSignIn;
@@ -1470,6 +1477,7 @@ function restoreGuestAuth() {
 function closeAuthDialog() {
   if (!authDialog.open) return;
   authDialog.close();
+  passwordResetAttempt = null;
   authPasswordInput.value = "";
   pendingGoogleLink = null;
   if (googleSignInAttempt) {
@@ -2797,6 +2805,8 @@ async function activateUser(user) {
 }
 
 function setAuthBusy(busy, method = "password") {
+  passwordResetAttempt = null;
+  authForgotPassword.disabled = busy;
   authSubmit.disabled = busy;
   authSwitch.disabled = busy;
   authGoogle.disabled = busy && method !== "google";
@@ -2818,6 +2828,35 @@ authSwitch.addEventListener("click", () => {
   const entry = window.history.state?.resonanceAuth;
   if (entry) window.history.replaceState({ ...window.history.state, resonanceAuth: { ...entry, mode } }, "");
   showAuth(mode);
+});
+
+authForgotPassword.addEventListener("click", async () => {
+  if (state.authMode !== "signIn" || !authDialog.open || authForgotPassword.disabled) return;
+  const email = authEmailInput.value.trim();
+  if (!email || !authEmailInput.checkValidity()) {
+    authStatus.textContent = "Enter your email address above to get a password reset link.";
+    authEmailInput.focus();
+    return;
+  }
+
+  const attempt = Symbol();
+  passwordResetAttempt = attempt;
+  authForgotPassword.disabled = true;
+  authStatus.textContent = "Sending reset link…";
+  let message = `If there’s an account for ${email}, check that inbox for a password reset link.`;
+  try {
+    await sendPasswordResetEmail(auth, email);
+  } catch (error) {
+    if (error.code !== "auth/user-not-found" && error.code !== "auth/user-disabled") {
+      message = readableError(error, "Couldn’t send the reset link. Try again.");
+    }
+  } finally {
+    if (attempt === passwordResetAttempt) {
+      passwordResetAttempt = null;
+      authForgotPassword.disabled = false;
+      authStatus.textContent = message;
+    }
+  }
 });
 
 authGoogle.addEventListener("click", async () => {
