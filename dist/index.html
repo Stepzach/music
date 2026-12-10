@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-grouped-shares" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-share-actions" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -71,7 +71,6 @@
     <span class="disco-anchor" data-disco-target aria-hidden="true"></span>
     <div class="page-before-floor">
     <header class="masthead">
-      <canvas id="playlist-reflections" aria-hidden="true"></canvas>
       <div class="playlist-tile-glow" aria-hidden="true">
         <span></span><span></span><span></span><span></span>
         <span></span><span></span><span></span><span></span>
@@ -228,11 +227,7 @@
           </div>
         </section>
 
-        <section id="feed" class="feed" aria-labelledby="feed-title">
-          <div class="section-heading feed-heading">
-            <div><h2 id="feed-title">Recently shared</h2></div>
-            <p id="feed-count" class="section-hint"></p>
-          </div>
+        <section id="feed" class="feed" aria-label="Playlist messages">
           <div id="feed-status" class="feed-status" aria-live="polite">Loading songs…</div>
           <div id="feed-list" class="feed-list"></div>
         </section>
@@ -462,6 +457,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-grouped-shares"></script>
+    <script type="module" src="./app.js?v=20261210-share-actions"></script>
   </body>
 </html>

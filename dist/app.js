@@ -51,7 +51,6 @@ const shareStatus = $("#share-status");
 const noteInput = $("#song-note");
 const feedStatus = $("#feed-status");
 const feedList = $("#feed-list");
-const feedCount = $("#feed-count");
 const toastRoot = $("#toast-root");
 const themeToggle = $("#theme-toggle");
 const themeColor = $("meta[name='theme-color']");
@@ -164,7 +163,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-lights";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-gradients";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -205,6 +204,7 @@ const state = {
   authMode: "signUp",
   pendingInitialProfile: null,
   pendingShareDeletion: null,
+  selectedShareId: null,
   membershipUnsubscribe: null,
   communityUnsubscribe: null,
   feedUnsubscribe: null,
@@ -1135,6 +1135,23 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !state.user) syncPlaylistAvatars(true);
 });
 
+function setShareActionsExpanded(article, expanded) {
+  article.classList.toggle("is-selected", expanded);
+  article.querySelector(".share-actions-toggle").setAttribute("aria-expanded", String(expanded));
+  article.querySelector(".delete-share").hidden = !expanded;
+}
+
+feedList.addEventListener("click", (event) => {
+  const target = event.target.closest("a, button, .message-bubble");
+  if (!target?.matches(".share-actions-toggle, .message-bubble")) return;
+  const article = target.closest(".feed-item");
+  const previous = feedList.querySelector(".feed-item.is-selected");
+  if (previous) setShareActionsExpanded(previous, false);
+  const expanded = article !== previous && article.classList.contains("has-share-actions");
+  state.selectedShareId = expanded ? article.dataset.shareId : null;
+  if (expanded) setShareActionsExpanded(article, true);
+});
+
 function renderShare(share, previousShare) {
   const tracks = tracksFromShare(share);
   const note = cleanText(share.note, 280);
@@ -1146,6 +1163,7 @@ function renderShare(share, previousShare) {
   const authorName = nameWithYou(share.senderName, share.senderUid);
   const article = createElement("article", `feed-item ${outgoing ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
+  article.dataset.shareId = share.id;
   article.classList.toggle("is-continuation", continues);
   article.setAttribute("aria-label", `Share from ${authorName}`);
 
@@ -1168,12 +1186,18 @@ function renderShare(share, previousShare) {
   }
 
   if (canDeleteShare(share)) {
+    article.classList.add("has-share-actions");
+    const toggle = createElement("button", "share-actions-toggle", "Message actions");
+    toggle.type = "button";
+    toggle.id = `action-toggle-share-${share.id}`;
     const remove = createElement("button", "delete-share", "×");
     remove.type = "button";
+    remove.id = `action-delete-share-${share.id}`;
+    toggle.setAttribute("aria-controls", remove.id);
     remove.setAttribute("aria-label", "Delete this share");
     remove.title = "Delete this share";
     remove.addEventListener("click", () => setDeleteShareDialogOpen(true, share, remove));
-    meta.append(remove);
+    meta.append(toggle, remove);
   }
 
   const messages = createElement("div", "shared-tracks");
@@ -1201,16 +1225,18 @@ function renderShare(share, previousShare) {
   if (meta.childElementCount) article.append(meta);
   if (!continues) article.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)));
   article.append(messages);
+  if (article.classList.contains("has-share-actions")) setShareActionsExpanded(article, share.id === state.selectedShareId);
 
   return article;
 }
 
 function renderFeed() {
+  const focused = document.activeElement;
+  const focusedActionId = focused?.matches(".share-actions-toggle, .delete-share") ? focused.id : "";
   feedList.replaceChildren();
   feedStatus.textContent = "";
-  const trackCount = state.shares.reduce((count, share) => count + tracksFromShare(share).length, 0);
-  feedCount.textContent = trackCount ? `${trackCount} ${trackCount === 1 ? "song" : "songs"}` : "";
   if (!state.shares.length) {
+    state.selectedShareId = null;
     feedList.append(createElement("p", "empty-feed", "No songs yet."));
     return;
   }
@@ -1223,6 +1249,8 @@ function renderFeed() {
     previousShare = share;
   });
   feedList.append(fragment);
+  if (state.selectedShareId && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareId = null;
+  if (focusedActionId) document.getElementById(focusedActionId)?.focus({ preventScroll: true });
   updatePlaybackUI();
 }
 
@@ -1518,6 +1546,7 @@ function dismissGuestAuth() {
 }
 
 function clearFeedSubscription() {
+  state.selectedShareId = null;
   state.feedGeneration += 1;
   if (state.feedUnsubscribe) state.feedUnsubscribe();
   state.feedUnsubscribe = null;
@@ -1547,7 +1576,6 @@ function clearPlaylistSubscriptions() {
   state.activeMembers = [];
   state.shares = [];
   feedList.replaceChildren();
-  feedCount.textContent = "";
   feedStatus.textContent = "";
   memberDialogList.replaceChildren();
   joinToShare.hidden = true;
@@ -2091,7 +2119,6 @@ function subscribeToPlaylistShares(shareToReveal = "") {
   const generation = state.feedGeneration;
   const playlistId = state.activePlaylist.id;
   feedStatus.textContent = "Loading songs…";
-  feedCount.textContent = "";
   const sharesQuery = query(
     collection(db, "sharedPlaylists", playlistId, "shares"),
     orderBy("createdAt", "desc")
@@ -2129,7 +2156,6 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     if (generation !== state.feedGeneration) return;
     console.error(error);
     feedStatus.textContent = "";
-    feedCount.textContent = "";
   });
 }
 
