@@ -106,13 +106,6 @@ service cloud.firestore {
         get(/databases/$(database)/documents/sharedPlaylists/$(playlistId)).data.ownerUid == request.auth.uid;
     }
 
-    // Private playlists remain collaborative. Public playlists may only be
-    // renamed or deleted by their creator.
-    function canManagePlaylist(playlistId) {
-      return isPlaylistMember(playlistId) &&
-        (!isPublicPlaylist(playlistId) || isPlaylistOwner(playlistId));
-    }
-
     function canViewPlaylist(playlistId) {
       return isPlaylistMember(playlistId) || isPublicPlaylist(playlistId);
     }
@@ -206,7 +199,6 @@ service cloud.firestore {
       let changed = data.diff(resource.data).affectedKeys();
       return isValidStoredPlaylist(resource.data) && isValidStoredPlaylist(data) &&
         changed.hasOnly(['name', 'appearance', 'updatedAt']) &&
-        (!changed.hasAny(['appearance']) || resource.data.ownerUid == request.auth.uid) &&
         timestampIsNow(data.updatedAt);
     }
 
@@ -378,13 +370,13 @@ service cloud.firestore {
         validJoinCode(code) &&
         isValidPlaylistCode(resource.data) &&
         isValidPlaylistCodeRename(request.resource.data) &&
-        canManagePlaylist(resource.data.playlistId) &&
+        isPlaylistOwner(resource.data.playlistId) &&
         existsAfter(/databases/$(database)/documents/sharedPlaylists/$(resource.data.playlistId)) &&
         getAfter(/databases/$(database)/documents/sharedPlaylists/$(resource.data.playlistId)).data.name == request.resource.data.playlistName &&
         getAfter(/databases/$(database)/documents/sharedPlaylists/$(resource.data.playlistId)).data.joinCode == code;
       allow delete: if isAuthenticated() &&
         isValidPlaylistCode(resource.data) &&
-        canManagePlaylist(resource.data.playlistId) &&
+        isPlaylistOwner(resource.data.playlistId) &&
         !existsAfter(/databases/$(database)/documents/sharedPlaylists/$(resource.data.playlistId));
     }
 
@@ -402,12 +394,12 @@ service cloud.firestore {
         profileNameMatches(request.resource.data.ownerName) &&
         existsAfter(/databases/$(database)/documents/playlistCodes/$(request.resource.data.joinCode)) &&
         existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)/members/$(request.auth.uid));
-      allow update: if canManagePlaylist(playlistId) &&
+      allow update: if isOwner(resource.data.ownerUid) &&
         isValidPlaylistEdit(request.resource.data) &&
         existsAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)) &&
         getAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)).data.playlistId == playlistId &&
         getAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode)).data.playlistName == request.resource.data.name;
-      allow delete: if canManagePlaylist(playlistId) &&
+      allow delete: if isOwner(resource.data.ownerUid) &&
         isValidStoredPlaylist(resource.data) &&
         !existsAfter(/databases/$(database)/documents/playlistCodes/$(resource.data.joinCode));
 
@@ -445,17 +437,13 @@ service cloud.firestore {
               )
             )
           );
-        // Rename propagation is bundled with a playlist rename. For public
-        // playlists only the creator may do that; private playlists retain
-        // their existing collaborative edit behavior.
-        allow update: if canManagePlaylist(playlistId) &&
+        // The creator can propagate the playlist name to its membership rows.
+        allow update: if isPlaylistOwner(playlistId) &&
           isValidMemberRename(request.resource.data) &&
           existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)) &&
           getAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)).data.name == request.resource.data.playlistName;
-        // A non-owner can leave by deleting only their own membership while
-        // the playlist remains. Owners cannot leave their own playlist; they
-        // must delete it. The final branch preserves atomic full-playlist
-        // cleanup for the existing private collaborative-delete flow.
+        // Members can leave. The creator can remove the full roster when
+        // deleting the playlist in the same batch.
         allow delete: if (
             isAuthenticated() &&
             memberUid == request.auth.uid &&
@@ -463,7 +451,7 @@ service cloud.firestore {
             !isPlaylistOwner(playlistId) &&
             existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId))
           ) ||
-          (canManagePlaylist(playlistId) &&
+          (isPlaylistOwner(playlistId) &&
             !existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)));
       }
 
@@ -486,7 +474,7 @@ service cloud.firestore {
         // also removes its shares in the same atomic batch.
         allow delete: if
           (isPlaylistMember(playlistId) && resource.data.get('senderUid', '') == request.auth.uid) ||
-          (canManagePlaylist(playlistId) &&
+          (isPlaylistOwner(playlistId) &&
             !existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)));
       }
     }
