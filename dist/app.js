@@ -1299,7 +1299,7 @@ function scheduleFeedPreviewRefresh() {
 }
 
 function setMasthead(tagline) {
-  mastheadTitle.textContent = "resonance";
+  mastheadTitle.textContent = SITE_TITLE;
   mastheadTagline.textContent = tagline;
   renderPlaylistMastheadArtwork();
 }
@@ -1643,7 +1643,7 @@ function canManageActivePlaylist() {
   return isActivePlaylistOwner() || (!isPublicPlaylist(state.activePlaylist) && isActivePlaylistMember());
 }
 
-function playlistCardDate(value) {
+function playlistCreationDate(value) {
   const date = timestampValue(value);
   return date ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "recently";
 }
@@ -1774,7 +1774,6 @@ function renderPlaylistCard(playlist, { community = false } = {}) {
   const metadata = createElement("span", "playlist-card-meta");
   metadata.append(
     createElement("span", "", `by ${ownerCopy}`),
-    createElement("span", "", playlistCardDate(playlist.createdAt)),
     createElement("span", "", songTotalLabel(playlist.id)),
     createElement("span", "playlist-visibility-label", isPublicPlaylist(playlist) ? "Public" : "Private")
   );
@@ -1786,10 +1785,7 @@ function renderPlaylistCard(playlist, { community = false } = {}) {
     createArtworkGrid(playlistSummaries.get(playlist.id)?.artwork || [], "playlist-card-artwork", "playlist-card-artwork-tile"),
     copy
   );
-  item.addEventListener("click", () => {
-    const membership = membershipForPlaylist(playlist.id);
-    enterPlaylist(membership || playlist);
-  });
+  item.addEventListener("click", () => enterPlaylist(playlist));
   return item;
 }
 
@@ -1804,11 +1800,29 @@ function renderPlaylistGroup(target, playlists, emptyText, options) {
   target.append(fragment);
 }
 
+function homePlaylistGroups() {
+  const personal = new Map();
+  for (const playlist of state.memberships) {
+    if (playlist.visibility === "private" || (playlist.visibility === "public" && playlist.role === "owner")) {
+      personal.set(playlist.id, playlist);
+    }
+  }
+  const community = [];
+  for (const playlist of state.communityPlaylists) {
+    if (state.user && playlist.ownerUid === state.user.uid) {
+      personal.set(playlist.id, playlist);
+    } else {
+      personal.delete(playlist.id);
+      community.push(playlist);
+    }
+  }
+  return { personal: [...personal.values()], community };
+}
+
 function renderHome() {
   homeStatus.textContent = "";
   updateAccountLabels();
-  const personal = state.memberships.filter((playlist) => playlist.visibility === "private");
-  const community = state.communityPlaylists;
+  const { personal, community } = homePlaylistGroups();
   for (const playlist of [...personal, ...community]) loadPlaylistSummary(playlist.id);
   const contributed = community.filter((playlist) => playlistSummaries.get(playlist.id)?.contributed);
   communityFilters.hidden = !state.user || !contributed.length;
@@ -1816,7 +1830,7 @@ function renderHome() {
   communityClearButton.hidden = !state.showContributedOnly;
   communityContributedButton.setAttribute("aria-pressed", String(state.showContributedOnly));
   renderPlaylistGroup(yourPlaylistList, personal, "Nothing here yet.", {});
-  renderPlaylistGroup(communityPlaylistList, state.showContributedOnly ? contributed : community, "No public playlists yet.", { community: true });
+  renderPlaylistGroup(communityPlaylistList, state.showContributedOnly ? contributed : community, "No community playlists to show.", { community: true });
 }
 
 communityClearButton.addEventListener("click", () => {
@@ -1843,6 +1857,7 @@ function startMembershipListener() {
       .filter(Boolean)
       .map((membership) => membershipWithKnownVisibility(membership, existingMemberships.get(membership.id))));
     syncMembershipMetadataSubscriptions();
+    renderPlaylistDetails();
     renderHome();
   }, (error) => {
     console.error(error);
@@ -1921,7 +1936,7 @@ function renderMemberDialog() {
   const creator = createElement("section", "member-dialog-creator");
   const creatorLine = createElement("p", "member-dialog-creator-name", `Creator: ${nameWithYou(creatorName, playlist.ownerUid)}`);
   creatorLine.append(document.createTextNode(" "));
-  creatorLine.append(createElement("span", "member-dialog-created-on", `(on: ${playlistCardDate(playlist.createdAt)})`));
+  creatorLine.append(createElement("span", "member-dialog-created-on", `(on: ${playlistCreationDate(playlist.createdAt)})`));
   creator.append(creatorLine);
 
   const contributionSection = createElement("section", "member-contributions");
