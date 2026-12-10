@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-home-actions" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-gradient-controls" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -90,8 +90,8 @@
       <section id="home-view" class="app-view home-view" aria-label="Playlists" hidden>
         <div class="home-discovery">
           <div class="home-actions">
-            <button id="show-create-playlist" class="quiet-button" type="button" aria-controls="create-playlist-form" aria-expanded="false">Create a new playlist</button>
-            <button id="show-join-playlist" class="quiet-button" type="button" aria-controls="join-playlist-form" aria-expanded="false">Have a code? Join a playlist</button>
+            <button id="show-create-playlist" class="quiet-button playlist-action" type="button" aria-controls="create-playlist-form" aria-expanded="false">Create a new playlist</button>
+            <button id="show-join-playlist" class="quiet-button playlist-action" type="button" aria-controls="join-playlist-form" aria-expanded="false"><span><span class="join-code-prompt">Have a code? </span>Join a playlist</span></button>
           </div>
 
           <div id="home-playlist-panels" class="home-playlist-panels">
@@ -122,7 +122,7 @@
                     </span>
                   </label>
                 </fieldset>
-                <button id="create-playlist-button" class="share-button" type="submit">Create</button>
+                <button id="create-playlist-button" class="share-button playlist-action" type="submit">Create</button>
                 <p id="create-playlist-status" class="form-status" aria-live="polite"></p>
               </fieldset>
               <div id="create-playlist-gate" class="playlist-gate">
@@ -141,7 +141,7 @@
                   <span>Four-digit code</span>
                   <input id="join-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
                 </label>
-                <button id="join-playlist-button" class="share-button" type="submit">Join</button>
+                <button id="join-playlist-button" class="share-button playlist-action" type="submit">Join</button>
                 <p id="join-playlist-status" class="form-status" aria-live="polite"></p>
               </fieldset>
               <div id="join-playlist-gate" class="playlist-gate">
@@ -200,7 +200,7 @@
 
           <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
             <p id="join-to-share-message">Join to share a song</p>
-            <button id="join-public-playlist" class="quiet-button" type="button">Join</button>
+            <button id="join-public-playlist" class="quiet-button playlist-action" type="button">Join</button>
             <p id="join-public-playlist-status" class="form-status" aria-live="polite"></p>
           </section>
 
@@ -223,7 +223,12 @@
                   <span>A small note <em>optional</em></span>
                   <input id="song-note" type="text" maxlength="280" placeholder="for the walk home" />
                 </label>
-                <button id="share-button" class="share-button" type="submit" disabled>Share</button>
+                <button id="share-button" class="share-button playlist-action" type="submit" disabled>
+                  Share
+                  <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 13.5v-11M3 7.5l5-5 5 5" />
+                  </svg>
+                </button>
               </div>
               <p id="share-status" class="form-status" aria-live="polite"></p>
             </form>
