@@ -38,7 +38,8 @@
 //
 // sharedPlaylists/{playlistId}/shares/{shareId}
 //   tracks, senderName, note, senderUid, createdAt
-//   Members create shares. Anyone can read shares on public playlists.
+//   A signed-in listener can join a public playlist and create their first
+//   share in one transaction. Anyone can read shares on public playlists.
 //   Shares on private playlists are readable by their members.
 //
 // sharedPlaylists/{playlistId}/likes/{shareId}~{bubbleKey}~{uid}
@@ -465,7 +466,12 @@ service cloud.firestore {
 
       match /shares/{shareId} {
         allow read: if canViewPlaylist(playlistId);
-        allow create: if isPlaylistMember(playlistId) &&
+        // Private shares require an existing membership. Public first shares
+        // can create the caller's membership in the same atomic operation.
+        allow create: if isAuthenticated() &&
+          request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+          (isPlaylistMember(playlistId) || isPublicPlaylist(playlistId)) &&
+          existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)/members/$(request.auth.uid)) &&
           isValidShare(request.resource.data) &&
           request.resource.data.senderUid == request.auth.uid &&
           profileNameMatches(request.resource.data.senderName);
