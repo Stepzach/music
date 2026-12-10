@@ -32,9 +32,9 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261210-like-alerts";
+} from "./notifications.js?v=20261210-sheet-dismiss";
 
-import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
+import { closeSheet, isSheetOpen, openSheet } from "./sheets.js?v=20261210-sheet-dismiss";
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 import { watchPlaylistLikes } from "./likes.js?v=20261210-reaction-taps";
 
@@ -274,8 +274,8 @@ function removeBubbleLike(shareId, bubbleKey) {
 }
 
 async function updateBubbleLike(shareId, bubbleKey, action) {
-  if (!state.user) {
-    openGuestAuth();
+  if (!state.profile) {
+    openAuthPrompt();
     return;
   }
   const store = playlistLikes;
@@ -805,7 +805,8 @@ searchInput.addEventListener("keydown", (event) => {
 
 shareForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!state.user || !state.profile || !state.activePlaylist) {
+  if (!state.profile) return openAuthPrompt();
+  if (!state.activePlaylist) {
     shareStatus.textContent = "Choose a playlist first.";
     return;
   }
@@ -1287,12 +1288,6 @@ $("#close-own-like").addEventListener("click", () => closeOwnLikeDialog());
 ownLikeDialog.addEventListener("cancel", event => {
   event.preventDefault();
   closeOwnLikeDialog();
-});
-ownLikeDialog.addEventListener("click", event => {
-  if (event.target !== ownLikeDialog) return;
-  const bounds = ownLikeDialog.getBoundingClientRect();
-  if (event.clientY < bounds.top || event.clientY > bounds.bottom ||
-      event.clientX < bounds.left || event.clientX > bounds.right) closeOwnLikeDialog();
 });
 removeOwnLike.addEventListener("click", () => {
   const selection = openLike;
@@ -1828,10 +1823,14 @@ function readableError(error, fallback = "Something went wrong. Try again.") {
 function updateAccountLabels() {
   const name = cleanText(state.profile?.displayName, 40);
   const isReady = Boolean(state.user && state.profile);
+  const prompt = state.user && !state.profile ? "Finish your profile" : "Log in or sign up";
   yourPlaylistsSection.hidden = !isReady;
   for (const fields of [createPlaylistFields, joinPlaylistFields]) {
     fields.disabled = !isReady;
     fields.inert = !isReady;
+    const gate = fields.nextElementSibling;
+    gate.querySelector("p").textContent = prompt + " to continue";
+    gate.querySelector("button").textContent = prompt;
   }
   accountTrigger.setAttribute("aria-controls", isReady ? "account-dialog" : "auth-dialog");
   accountTrigger.setAttribute("aria-label", name ? `Open ${name}'s profile` : "Open profile");
@@ -1884,7 +1883,7 @@ function showAuth(mode = "signUp") {
   state.authMode = mode;
   const isSignIn = mode === "signIn";
   const isProfile = mode === "profile";
-  authBack.hidden = isProfile;
+  authBack.setAttribute("aria-label", isProfile ? "Close profile setup" : "Close sign in or registration");
 
   authNameRow.hidden = isSignIn;
   authEmailRow.hidden = isProfile;
@@ -1928,8 +1927,12 @@ function showAuth(mode = "signUp") {
   }
 }
 
-function openGuestAuth() {
-  if (state.user || isSheetOpen(authDialog)) return;
+function openAuthPrompt() {
+  if (isSheetOpen(authDialog)) return;
+  if (state.user) {
+    if (!state.profile) showAuth("profile");
+    return;
+  }
   const panel = !createPlaylistForm.hidden ? "create" : !joinPlaylistForm.hidden ? "join" : null;
   window.history.pushState({ ...window.history.state, resonanceAuth: { mode: "signUp", panel } }, "");
   showAuth("signUp");
@@ -1957,9 +1960,15 @@ function closeAuthDialog(immediate = false) {
   }
 }
 
-function dismissGuestAuth() {
-  if (state.user || !isSheetOpen(authDialog)) return;
+function dismissAuth() {
+  if (!isSheetOpen(authDialog)) return;
   closeAuthDialog();
+  if (state.user && !state.profile) {
+    if (!state.communityUnsubscribe) startCommunityListener();
+    if (window.history.state?.resonanceAuth) window.history.back();
+    if (!state.activePlaylist && (playlistRouteCode() || notificationRoute())) void openPlaylistFromRoute();
+    return;
+  }
   if (window.history.state?.resonanceAuth) window.history.back();
   else clearPlaylistRoute({ replace: true });
 }
@@ -2063,7 +2072,7 @@ function playlistDescriptor(id, data = {}, membership = null) {
   return {
     id,
     playlistName: cleanText(data.name || membership?.playlistName, 60) || "Untitled playlist",
-    ownerUid: cleanText(data.ownerUid || membership?.ownerUid, 128),
+    ownerUid: cleanText(data.ownerUid, 128),
     ownerName: ownerNameForPlaylist(data, membership),
     inviteCode: cleanText(data.joinCode || membership?.inviteCode, 4),
     visibility: playlistVisibility(data.visibility || membership?.visibility),
@@ -2089,16 +2098,11 @@ function isActivePlaylistMember() {
 }
 
 function isActivePlaylistOwner() {
-  if (!state.activePlaylist || !state.user) return false;
-  // A membership record does not carry ownerUid. Respect its owner role while
-  // the playlist document is still loading so creators never briefly see a
-  // Leave button that the database would (correctly) reject.
-  return state.activePlaylist.ownerUid === state.user.uid
-    || activePlaylistMembership()?.role === "owner";
+  return Boolean(state.user && state.activePlaylist?.ownerUid === state.user.uid);
 }
 
-function canManageActivePlaylist() {
-  return isActivePlaylistOwner() || (!isPublicPlaylist(state.activePlaylist) && isActivePlaylistMember());
+function canLeaveActivePlaylist() {
+  return Boolean(state.activePlaylist?.ownerUid && isActivePlaylistMember() && !isActivePlaylistOwner());
 }
 
 function songTotalLabel(playlistId) {
@@ -2336,25 +2340,29 @@ function renderPlaylistDetails() {
   const isMember = isActivePlaylistMember();
   const isPublic = isPublicPlaylist(state.activePlaylist);
   const isOwner = isActivePlaylistOwner();
-  const canManage = isOwner || (!isPublic && isMember);
+  const canLeave = canLeaveActivePlaylist();
   const code = cleanText(state.activePlaylist?.inviteCode, 4);
-  playlistActions.hidden = !isMember && !canManage;
+  playlistActions.hidden = !isMember && !isOwner;
   invitePeople.hidden = !isMember;
   invitePeople.disabled = !isMember || !code;
   invitePeople.setAttribute("aria-label", isMember && code ? "Invite friends to this playlist" : "No invite code available");
   inviteCode.textContent = code || "—";
-  leavePlaylist.hidden = !isMember || isOwner;
+  leavePlaylist.hidden = !canLeave;
   // Reset the control whenever a playlist is rendered. Without this, a
   // successful leave could leave the same shared button disabled on the next
   // playlist until the page was refreshed.
-  leavePlaylist.disabled = !isMember || isOwner;
-  openPlaylistSettings.hidden = !canManage;
-  // A deep link can supply the owner's membership before the banner settings arrive.
-  openPlaylistSettings.disabled = isOwner && !state.activePlaylist.ownerUid;
+  leavePlaylist.disabled = !canLeave;
+  openPlaylistSettings.hidden = !isOwner;
+  openPlaylistSettings.disabled = !isOwner;
+  if (!isOwner) {
+    closeSheet(deletePlaylistDialog, { immediate: true });
+    closeSheet(playlistSettingsDialog, { immediate: true });
+  }
   const shouldJoinToShare = isPublic && !isMember;
   joinToShare.hidden = !shouldJoinToShare;
-  joinToShareMessage.textContent = state.user ? "Join to share a song" : "Log in or sign up to join this playlist";
-  joinPublicPlaylistButton.textContent = state.user ? "Join" : "Log in or sign up";
+  const joinAction = state.user ? "Finish your profile" : "Log in or sign up";
+  joinToShareMessage.textContent = state.profile ? "Join to share a song" : joinAction + " to join this playlist";
+  joinPublicPlaylistButton.textContent = state.profile ? "Join" : joinAction;
   composer.hidden = false;
   shareContent.hidden = shouldJoinToShare;
   if (!playlistSettingsDialog.open) {
@@ -2463,7 +2471,8 @@ async function enterPlaylist(playlist, { updateRoute = true, notificationTarget 
     ...membership,
     id: playlist.id,
     playlistName: cleanText(playlist.playlistName || membership?.playlistName, 60) || "Shared playlist",
-    ownerUid: cleanText(playlist.ownerUid || membership?.ownerUid, 128),
+    // A deep link may supply only a membership. The playlist listener sets the creator UID.
+    ownerUid: "",
     ownerName: cleanText(playlist.ownerName || membership?.ownerName, 40) || ownerNameForPlaylist(playlist, membership),
     inviteCode: code,
     appearance: playlist.appearance ?? membership?.appearance,
@@ -2765,17 +2774,21 @@ async function joinSharedPlaylist(code) {
 
 async function joinActivePublicPlaylist() {
   if (!state.activePlaylist || !isPublicPlaylist(state.activePlaylist)) return;
-  if (!state.user) {
-    openGuestAuth();
+  if (!state.profile) {
+    openAuthPrompt();
     return;
   }
   if (isActivePlaylistMember()) return;
+  const playlist = state.activePlaylist;
+  const user = state.user;
   joinPublicPlaylistButton.disabled = true;
   joinPublicPlaylistStatus.textContent = "Joining…";
   try {
-    const membership = await joinPlaylistWithDetails(state.activePlaylist);
+    const membership = await joinPlaylistWithDetails(playlist);
+    if (state.user !== user) return;
     upsertMembership(membership);
-    state.activePlaylist = { ...state.activePlaylist, ...membership, role: membership.role || "member" };
+    if (state.activePlaylist?.id !== playlist.id) return;
+    state.activePlaylist.role = membership.role || "member";
     joinPublicPlaylistStatus.textContent = "";
     renderPlaylistDetails();
   } catch (error) {
@@ -2787,9 +2800,8 @@ async function joinActivePublicPlaylist() {
 }
 
 async function leaveActivePlaylist() {
-  if (!state.user || !state.activePlaylist) return;
-  if (isActivePlaylistOwner()) {
-    toast("The creator can’t leave this playlist.", "error");
+  if (!canLeaveActivePlaylist()) {
+    if (isActivePlaylistOwner()) toast("The creator can’t leave this playlist.", "error");
     return;
   }
 
@@ -2853,7 +2865,7 @@ function setDeleteShareDialogOpen(open, share = null, button = null) {
 
 function setDeletePlaylistDialogOpen(open) {
   if (open) {
-    if (!state.activePlaylist || !canManageActivePlaylist()) return;
+    if (!isActivePlaylistOwner()) return;
     openSheet(deletePlaylistDialog);
     return;
   }
@@ -2910,7 +2922,7 @@ async function shareActiveInviteLink() {
 
 function setLeavePlaylistDialogOpen(open) {
   if (open) {
-    if (!state.activePlaylist || !isActivePlaylistMember() || isActivePlaylistOwner()) return;
+    if (!canLeaveActivePlaylist()) return;
     openSheet(leavePlaylistDialog);
     return;
   }
@@ -2958,9 +2970,7 @@ function refreshAppearancePreview() {
 function prepareAppearanceEditor() {
   appearanceDraft = null;
   appearanceEdited = false;
-  appearanceEditor.hidden = !isActivePlaylistOwner();
-  renamePlaylistButton.textContent = appearanceEditor.hidden ? "Save name" : "Save changes";
-  if (appearanceEditor.hidden) return;
+  appearanceEditor.hidden = false;
   if (!appearanceDancerChoices.childElementCount) {
     dancerDescriptions.forEach((description, index) => {
       const choice = createElement("label", "appearance-choice");
@@ -2986,7 +2996,7 @@ function prepareAppearanceEditor() {
 function setPlaylistSettingsOpen(open) {
   renamePlaylistStatus.textContent = "";
   if (open) {
-    if (!canManageActivePlaylist()) return;
+    if (!isActivePlaylistOwner()) return;
     renamePlaylistName.defaultValue = cleanText(state.activePlaylist?.playlistName, 60);
     renamePlaylistName.value = renamePlaylistName.defaultValue;
     prepareAppearanceEditor();
@@ -3040,8 +3050,7 @@ function setSignOutConfirmation(open) {
 
 function setAccountDialogOpen(open) {
   if (open) {
-    if (!state.user) return openGuestAuth();
-    if (!state.profile) return;
+    if (!state.profile) return openAuthPrompt();
     if (!accountSaveButton.disabled) accountStatus.textContent = "";
     accountPictureFile.value = "";
     renderAccountPictures();
@@ -3114,12 +3123,9 @@ async function renameActivePlaylist(name, appearance = null) {
   const playlist = state.activePlaylist;
   const user = state.user;
   if (!playlist) throw new Error("Choose a playlist first.");
-  if (!canManageActivePlaylist()) throw new Error("Only the creator can edit this public playlist.");
+  if (!isActivePlaylistOwner()) throw new Error("Only the creator can edit this playlist.");
   const playlistName = name === null ? playlist.playlistName : cleanText(name, 60);
   if (!playlistName) throw new Error("Give it a name first.");
-  if (appearance !== null && !isActivePlaylistOwner()) {
-    throw new Error("Only the creator can change the playlist banner.");
-  }
   if (appearance !== null && !validPlaylistAppearance(appearance)) {
     throw new Error("Choose two gradient colours and four different dancers.");
   }
@@ -3157,8 +3163,8 @@ async function renameActivePlaylist(name, appearance = null) {
 
 async function deleteActivePlaylist() {
   if (!state.activePlaylist) return;
-  if (!canManageActivePlaylist()) {
-    toast("Only the creator can delete this public playlist.", "error");
+  if (!isActivePlaylistOwner()) {
+    toast("Only the creator can delete this playlist.", "error");
     return;
   }
 
@@ -3190,6 +3196,7 @@ async function deleteActivePlaylist() {
   } catch (error) {
     console.error(error);
     toast(error?.message || "Couldn’t delete that playlist. Try again.", "error");
+  } finally {
     deletePlaylistButton.disabled = false;
   }
 }
@@ -3294,13 +3301,13 @@ function setAuthBusy(busy, method = "password") {
 }
 
 document.querySelectorAll("[data-open-auth]").forEach((button) => {
-  button.addEventListener("click", openGuestAuth);
+  button.addEventListener("click", openAuthPrompt);
 });
 
-authBack.addEventListener("click", dismissGuestAuth);
+authBack.addEventListener("click", dismissAuth);
 authDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
-  dismissGuestAuth();
+  dismissAuth();
 });
 
 authSwitch.addEventListener("click", () => {
@@ -3711,7 +3718,6 @@ joinPublicPlaylistButton.addEventListener("click", () => {
 window.addEventListener("popstate", () => {
   const sameRoute = currentRouteURL === window.location.href;
   currentRouteURL = window.location.href;
-  if (state.user && !state.profile) return;
   closeAuthDialog(!sameRoute);
   // A signed-in visitor can revisit an old auth history entry with Forward.
   if (state.user && window.history.state?.resonanceAuth) {

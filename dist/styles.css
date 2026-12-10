@@ -1936,9 +1936,8 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   grid-column: auto;
 }
 
-.inline-form-close {
-  position: absolute;
-  right: -9px;
+.inline-form-close,
+.dialog-close {
   display: grid;
   width: 44px;
   height: 44px;
@@ -1947,7 +1946,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #151515;
+  appearance: none;
   cursor: pointer;
   touch-action: manipulation;
   font-family: Arial, sans-serif;
@@ -1956,7 +1955,21 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   line-height: 1;
 }
 
-.inline-form-close span {
+.inline-form-close {
+  position: absolute;
+  right: -9px;
+  color: #151515;
+}
+
+.dialog-close {
+  flex: none;
+  color: var(--ink);
+  --quiet-control: var(--tint);
+  --quiet-control-hover: var(--line);
+  --quiet-control-border: var(--line);
+}
+
+:is(.inline-form-close, .dialog-close) > span {
   display: grid;
   width: 26px;
   height: 26px;
@@ -1968,8 +1981,8 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   transition: transform .16s ease, background .16s ease, border-color .16s ease;
 }
 
-.inline-form-close:hover span { border-color: var(--muted); background: var(--quiet-control-hover); }
-.inline-form-close:active span { transform: scale(.92); }
+:is(.inline-form-close, .dialog-close):hover:not(:disabled) > span { border-color: var(--muted); background: var(--quiet-control-hover); }
+:is(.inline-form-close, .dialog-close):active:not(:disabled) > span { transform: scale(.92); }
 
 .create-playlist-form .playlist-fields { grid-template-columns: minmax(0, 1fr); }
 
@@ -2349,30 +2362,6 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
 .own-like-copy { display: grid; gap: 3px; font-size: 14px; color: var(--muted); }
 .own-like-copy strong { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
 .own-like-row .like-heart { --heart-size: 18px; }
-
-.dialog-close {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-  box-shadow: none;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 17px;
-  line-height: 1;
-  transition: color .16s ease, transform .16s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.dialog-close:hover { color: var(--ink); }
-.dialog-close:active { transform: scale(.9); }
-.dialog-close i { pointer-events: none; }
 
 .invite-label,
 .settings-form label > span,

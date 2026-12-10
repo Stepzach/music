@@ -1,5 +1,5 @@
 import { auth, db, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "./firebase.js?v=20261210-profile";
-import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
+import { closeSheet, isSheetOpen, openSheet } from "./sheets.js?v=20261210-sheet-dismiss";
 
 const button = document.querySelector("#playlist-push-button");
 const retryButton = document.querySelector("#playlist-push-retry");

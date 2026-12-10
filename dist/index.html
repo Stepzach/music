@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-like-alerts" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-sheet-dismiss" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -242,7 +242,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="own-like-title">Your reaction</h2>
-              <button id="close-own-like" class="dialog-close" type="button" aria-label="Close your reaction"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-own-like" class="dialog-close" type="button" aria-label="Close your reaction"><span aria-hidden="true">×</span></button>
             </div>
             <button id="remove-own-like" class="own-like-row" type="button" autofocus>
               <span id="own-like-avatar" aria-hidden="true"></span>
@@ -259,7 +259,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="invite-dialog-title">Invite friends</h2>
-              <button id="close-invite-dialog" class="dialog-close" type="button" aria-label="Close invite"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-invite-dialog" class="dialog-close" type="button" aria-label="Close invite"><span aria-hidden="true">×</span></button>
             </div>
             <p class="invite-label">Playlist code</p>
             <p id="invite-code" class="invite-code"></p>
@@ -276,7 +276,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="leave-playlist-dialog-title">Leave playlist?</h2>
-              <button id="close-leave-playlist-dialog" class="dialog-close" type="button" aria-label="Close leave confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-leave-playlist-dialog" class="dialog-close" type="button" aria-label="Close leave confirmation"><span aria-hidden="true">×</span></button>
             </div>
             <p id="leave-playlist-dialog-copy" class="confirmation-copy">Are you sure you want to leave? You can join again with the code anytime.</p>
             <div class="confirmation-actions">
@@ -290,7 +290,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="delete-share-dialog-title">Delete this share?</h2>
-              <button id="close-delete-share-dialog" class="dialog-close" type="button" aria-label="Close delete share confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-delete-share-dialog" class="dialog-close" type="button" aria-label="Close delete share confirmation"><span aria-hidden="true">×</span></button>
             </div>
             <p id="delete-share-dialog-copy" class="confirmation-copy">This will delete all songs and any note in this share.</p>
             <div class="confirmation-actions">
@@ -304,7 +304,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="delete-playlist-dialog-title">Delete playlist?</h2>
-              <button id="close-delete-playlist-dialog" class="dialog-close" type="button" aria-label="Close delete playlist confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-delete-playlist-dialog" class="dialog-close" type="button" aria-label="Close delete playlist confirmation"><span aria-hidden="true">×</span></button>
             </div>
             <p id="delete-playlist-dialog-copy" class="confirmation-copy">Are you sure you want to delete this playlist?</p>
             <div class="confirmation-actions">
@@ -318,7 +318,7 @@
           <div class="popup-dialog-card">
             <div class="popup-dialog-heading">
               <h2 id="playlist-settings-title" tabindex="-1">Edit playlist</h2>
-              <button id="close-playlist-settings" class="dialog-close" type="button" aria-label="Close playlist settings"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <button id="close-playlist-settings" class="dialog-close" type="button" aria-label="Close playlist settings"><span aria-hidden="true">×</span></button>
             </div>
             <form id="rename-playlist-form" class="settings-form">
               <label>
@@ -380,7 +380,7 @@
       <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="auth-title" tabindex="-1" autofocus>Welcome</h2>
-          <button id="auth-back" class="dialog-close" type="button" aria-label="Close sign in or registration"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button id="auth-back" class="dialog-close" type="button" aria-label="Close sign in or registration"><span aria-hidden="true">×</span></button>
         </div>
         <p id="auth-subtitle" class="auth-subtitle">Make a space for the songs you share.</p>
         <button id="auth-switch" class="quiet-button auth-switch" type="button" aria-controls="auth-form">Already have an account? Sign in</button>
@@ -421,7 +421,7 @@
       <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="push-invitation-title">Enable notifications?</h2>
-          <button id="close-push-invitation" class="dialog-close" type="button" aria-label="Close notification invitation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button id="close-push-invitation" class="dialog-close" type="button" aria-label="Close notification invitation"><span aria-hidden="true">×</span></button>
         </div>
         <p id="push-invitation-copy" class="confirmation-copy" aria-live="polite">Get an alert when someone adds a song to a private playlist you’re in or likes one of your songs or notes.</p>
         <div class="confirmation-actions">
@@ -435,7 +435,7 @@
       <div id="account-profile-content" class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="account-dialog-title">Your profile</h2>
-          <button id="close-account-dialog" class="dialog-close" type="button" aria-label="Close profile"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button id="close-account-dialog" class="dialog-close" type="button" aria-label="Close profile"><span aria-hidden="true">×</span></button>
         </div>
         <form id="account-form" class="account-form">
           <div class="account-identity">
@@ -482,7 +482,7 @@
       <div class="popup-dialog-card">
         <div class="popup-dialog-heading">
           <h2 id="sign-out-confirmation-title">Are you sure you want to sign out?</h2>
-          <button id="close-sign-out-confirmation" class="dialog-close" type="button" aria-label="Close sign out confirmation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <button id="close-sign-out-confirmation" class="dialog-close" type="button" aria-label="Close sign out confirmation"><span aria-hidden="true">×</span></button>
         </div>
         <p id="sign-out-warning" class="confirmation-copy">You could lose access to your playlists if you can’t sign back in to this account.</p>
         <div class="confirmation-actions">
@@ -495,6 +495,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-like-alerts"></script>
+    <script type="module" src="./app.js?v=20261210-creator-permissions"></script>
   </body>
 </html>
