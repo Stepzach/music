@@ -164,7 +164,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-gradients";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-lights";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -374,7 +374,7 @@ function toast(message, type = "success") {
   window.setTimeout(() => notice.remove(), 3600);
 }
 
-// The ball and playback beams load independently of playlist navigation.
+// The disco ball and its lighting load independently of playlist navigation.
 import(DISCO_ENGINE_URL).catch((error) => {
   console.warn("The disco animation could not load.", error);
 });
@@ -630,6 +630,21 @@ function draftPlaybackKey(track) {
   return `draft:${track.id}`;
 }
 
+function artworkPreviewButton(track, playbackKey, action) {
+  const button = createElement("button", "artwork-preview");
+  button.type = "button";
+  button.dataset.playbackKey = playbackKey;
+  button.dataset.songTitle = track.title;
+  button.dataset.playLabel = `${action} ${track.title}`;
+  button.setAttribute("aria-label", button.dataset.playLabel);
+  button.setAttribute("aria-pressed", "false");
+  button.addEventListener("click", () => toggleTrackPreview(track, playbackKey));
+  const overlay = createElement("span", "artwork-play-icon");
+  overlay.append(playbackIcon());
+  button.append(image(track.artwork, ""), overlay);
+  return button;
+}
+
 function renderSelectedTracks() {
   selectedTrack.replaceChildren();
   if (!state.selectedTracks.length) {
@@ -644,16 +659,7 @@ function renderSelectedTracks() {
     const copy = createElement("div", "result-copy");
     copy.append(createElement("strong", "", track.title), createElement("span", "", `${track.artist} · ${track.album}`));
 
-    const preview = createElement("button", "artwork-preview");
-    preview.type = "button";
-    preview.dataset.playbackKey = draftPlaybackKey(track);
-    preview.dataset.songTitle = track.title;
-    preview.setAttribute("aria-label", `Preview ${track.title}`);
-    preview.setAttribute("aria-pressed", "false");
-    preview.addEventListener("click", () => toggleTrackPreview(track, draftPlaybackKey(track)));
-    const previewIcon = createElement("span", "artwork-play-icon");
-    previewIcon.append(playbackIcon());
-    preview.append(image(track.artwork, "", "cover"), previewIcon);
+    const preview = artworkPreviewButton(track, draftPlaybackKey(track), "Preview");
 
     const remove = createElement("button", "remove-song", "×");
     remove.type = "button";
@@ -971,20 +977,12 @@ function updatePlaybackUI() {
   document.documentElement.classList.toggle("is-playing", playing);
   setDiscoParty(playing);
 
-  document.querySelectorAll(".play-button").forEach((button) => {
-    const current = playing && button.dataset.playbackKey === state.currentPlaybackKey;
-    button.classList.toggle("is-current", current);
-    const icon = button.querySelector(".play-icon");
-    if (icon) icon.className = `play-icon fa-solid ${current ? "fa-pause" : "fa-play"}`;
-    button.setAttribute("aria-label", current ? `Pause ${button.dataset.songTitle}` : `Play ${button.dataset.songTitle}`);
-  });
-
   document.querySelectorAll(".artwork-preview").forEach((button) => {
     const current = playing && button.dataset.playbackKey === state.currentPlaybackKey;
     button.classList.toggle("is-current", current);
     const icon = button.querySelector(".artwork-play-icon .play-icon");
     if (icon) icon.className = `play-icon fa-solid ${current ? "fa-pause" : "fa-play"}`;
-    button.setAttribute("aria-label", current ? `Pause ${button.dataset.songTitle}` : `Preview ${button.dataset.songTitle}`);
+    button.setAttribute("aria-label", current ? `Pause ${button.dataset.songTitle}` : button.dataset.playLabel);
     button.setAttribute("aria-pressed", String(current));
   });
 }
@@ -1186,18 +1184,13 @@ function renderShare(share) {
   tracks.forEach((track, index) => {
     const row = createElement("div", "feed-track");
     const playbackKey = `share:${share.id}:${index}`;
-    const play = createElement("button", "play-button");
-    play.type = "button";
-    play.dataset.playbackKey = playbackKey;
-    play.dataset.songTitle = track.title;
-    play.setAttribute("aria-label", `Play ${track.title}`);
-    play.addEventListener("click", () => toggleTrackPreview(track, playbackKey));
-    play.append(playbackIcon());
+    const play = artworkPreviewButton(track, playbackKey, "Play");
+    play.classList.add("play-button");
 
     const copy = createElement("div", "track-copy");
     copy.append(createElement("h3", "", track.title), createElement("p", "", track.artist));
 
-    row.append(play, image(track.artwork, `Artwork for ${track.title}`), copy);
+    row.append(play, copy);
     trackList.append(row);
   });
   article.append(trackList);
@@ -2097,8 +2090,13 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     if (shareToReveal) {
       const article = document.getElementById(`share-${shareToReveal}`);
       if (article) {
-        article.scrollIntoView({ block: "center" });
-        article.querySelector(".play-button")?.focus({ preventScroll: true });
+        // A cached snapshot can arrive before the feed becomes visible on a direct link.
+        requestAnimationFrame(() => {
+          if (generation !== state.feedGeneration) return;
+          const target = document.getElementById(article.id);
+          target?.scrollIntoView({ block: "center" });
+          target?.querySelector(".play-button")?.focus({ preventScroll: true });
+        });
         shareToReveal = "";
       } else if (!snapshot.metadata.fromCache) {
         toast("That song is no longer in this playlist.");

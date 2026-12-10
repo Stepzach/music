@@ -6,6 +6,7 @@
 //  - hangs from the top of the screen on a fine line, turning slowly and swaying a little
 //  - hangs just above an element marked data-disco-target (if there is one), so it never covers it
 //  - drops in on its line once the page is ready (on the 'disco:cue' event, or after 2.5 s)
+//  - reflects soft dots inside the playlist banner as the mirror ball turns
 //  - sweeps coloured beams across the viewport during playback
 //  - hover spins it faster; a click or tap gives it a push and a short spin
 //  - pauses on the 'disco:pause' event (detail: true/false) and while the tab is hidden
@@ -108,9 +109,14 @@ const PALETTE = {
   beamsCanvas.hidden = true;
   document.body.append(beamsCanvas, rig);
 
+  const reflectionCanvas = document.getElementById('playlist-reflections');
+  let reflectionSizeObserver, reflectionVisibilityObserver;
   let running = false;
   function removeAll() {
     running = false;
+    reflectionSizeObserver?.disconnect();
+    reflectionVisibilityObserver?.disconnect();
+    reflectionCanvas?.remove();
     rig.remove(); beamsCanvas.remove(); style.remove();
     window.dispatchEvent(new Event('disco:failed'));         // the page can give the ball's space back
   }
@@ -332,6 +338,64 @@ const PALETTE = {
 
   const beamCtx = beamsCanvas.getContext('2d');
 
+  // ---------- Mirror reflections within the playlist gradient ----------
+  const reflectionCtx = reflectionCanvas?.getContext('2d');
+  const pinLight = new THREE.Vector3(-0.68, 0.4, 0.62).normalize();
+  const mirrorNormal = new THREE.Vector3();
+  const mirrors = tiles.filter((_, i) => i % 3 === 0);
+  const reflections = ['#ffffff', '#d4c5ff', '#fff3dc'].map(color => {
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 48;
+    const pen = sprite.getContext('2d');
+    if (!pen) return sprite;
+    const glow = pen.createRadialGradient(24, 24, 0, 24, 24, 24);
+    glow.addColorStop(0, color);
+    glow.addColorStop(0.4, color);
+    glow.addColorStop(1, color + '00');
+    pen.fillStyle = glow;
+    pen.fillRect(0, 0, 48, 48);
+    return sprite;
+  });
+  let reflectionWidth = 0, reflectionHeight = 0;
+  let reflectionsVisible = !('IntersectionObserver' in window);
+
+  function sizeReflections() {
+    if (!reflectionCtx) return;
+    reflectionWidth = reflectionCanvas.clientWidth;
+    reflectionHeight = reflectionCanvas.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(reflectionWidth * dpr), h = Math.round(reflectionHeight * dpr);
+    if (reflectionCanvas.width !== w) reflectionCanvas.width = w;
+    if (reflectionCanvas.height !== h) reflectionCanvas.height = h;
+    reflectionCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawReflections() {
+    if (!reflectionCtx || !reflectionsVisible || !drop.classList.contains('is-in')) return;
+    if (!reflectionSizeObserver) sizeReflections();
+    if (!reflectionWidth || !reflectionHeight) return;
+    reflectionCtx.clearRect(0, 0, reflectionWidth, reflectionHeight);
+    const centreX = reflectionWidth / 2 - (lineLen + size / 2) * Math.sin(angle);
+    const radius = Math.min(6, Math.max(3.3, reflectionWidth * 0.008));
+    for (let i = 0; i < mirrors.length; i++) {
+      mirrorNormal.copy(mirrors[i]).applyQuaternion(ball.quaternion);
+      const facing = mirrorNormal.dot(pinLight);
+      if (facing <= 0.08 || mirrorNormal.z < -0.2) continue;
+      // Reflect the pin light off the rotating tile, then intersect the back wall.
+      const rayZ = 2 * facing * mirrorNormal.z - pinLight.z;
+      if (rayZ >= -0.12) continue;
+      const rayX = 2 * facing * mirrorNormal.x - pinLight.x;
+      const rayY = 2 * facing * mirrorNormal.y - pinLight.y;
+      const x = centreX + reflectionWidth * 0.42 * rayX / -rayZ;
+      const y = reflectionHeight * (0.02 - 0.67 * rayY / -rayZ);
+      const r = radius * (0.8 + 0.32 * Math.min(2, 1 / -rayZ));
+      if (x < -r || x > reflectionWidth + r || y < -r || y > reflectionHeight + r) continue;
+      const reflectivity = 0.55 + 0.4 * ((i * 37) % 100) / 100;
+      reflectionCtx.globalAlpha = reflectivity * Math.min(1, facing * 2.8);
+      reflectionCtx.drawImage(reflections[i % reflections.length], x - r, y - r, 2 * r, 2 * r);
+    }
+  }
+
   // ---------- Party haze: each moving light's beam, wherever it is pointing ----------
   // A beam in haze has a bright core and soft glowing edges, so each one is drawn in three
   // layers. Where a beam lands on the ball, the ball blocks it: the part beyond the ball fades
@@ -475,6 +539,7 @@ const PALETTE = {
   function renderFrame() {
     rig.style.transform = `rotate(${angle}rad)`;
     renderer.render(scene, camera);
+    drawReflections();
     drawBeams();
   }
 
@@ -630,7 +695,21 @@ const PALETTE = {
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 
-  window.addEventListener('resize', () => { layout(); if (!running) renderFrame(); });
+  window.addEventListener('resize', () => { layout(); sizeReflections(); if (!running) renderFrame(); });
+  if (reflectionCtx && 'ResizeObserver' in window) {
+    reflectionSizeObserver = new ResizeObserver(() => {
+      sizeReflections();
+      if (!running) drawReflections();
+    });
+    reflectionSizeObserver.observe(reflectionCanvas);
+  }
+  if (reflectionCtx && 'IntersectionObserver' in window) {
+    reflectionVisibilityObserver = new IntersectionObserver(([entry]) => {
+      reflectionsVisible = entry.isIntersecting;
+      if (!running) drawReflections();
+    });
+    reflectionVisibilityObserver.observe(reflectionCanvas);
+  }
 
   // ---------- Entrance: drop in on the page's cue ----------
   function dropIn() {
