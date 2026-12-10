@@ -956,13 +956,14 @@ async function deleteShare(share, button) {
 }
 
 function timestampValue(value) {
-  if (value && typeof value.toDate === "function") return value.toDate();
-  if (value?.seconds) return new Date(value.seconds * 1000);
-  return null;
+  let date = null;
+  if (value instanceof Date) date = value;
+  else if (typeof value?.toDate === "function") date = value.toDate();
+  else if (value?.seconds != null) date = new Date(value.seconds * 1000);
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date : null;
 }
 
-function relativeTime(value) {
-  const date = timestampValue(value);
+function relativeTime(date) {
   if (!date) return "just now";
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
   if (seconds < 60) return "just now";
@@ -1134,27 +1135,40 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !state.user) syncPlaylistAvatars(true);
 });
 
-function renderShare(share) {
+function renderShare(share, previousShare) {
   const tracks = tracksFromShare(share);
   const note = cleanText(share.note, 280);
   if (!tracks.length && !note) return null;
 
   const outgoing = state.user && share.senderUid === state.user.uid;
+  const continues = typeof share.senderUid === "string" && share.senderUid.trim() !== ""
+    && share.senderUid === previousShare?.senderUid;
+  const authorName = nameWithYou(share.senderName, share.senderUid);
   const article = createElement("article", `feed-item ${outgoing ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
+  article.classList.toggle("is-continuation", continues);
+  article.setAttribute("aria-label", `Share from ${authorName}`);
 
   const meta = createElement("div", "shared-meta share-meta");
-  const author = createElement("div", "share-author");
-  const metaCopy = createElement("span", "share-meta-copy");
-  metaCopy.append(
-    createElement("b", "", nameWithYou(share.senderName, share.senderUid)),
-    createElement("span", "share-time", relativeTime(share.createdAt))
-  );
-  author.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)), metaCopy);
-  meta.append(author);
+  if (!continues) meta.append(createElement("b", "share-author", authorName));
+
+  const date = timestampValue(share.createdAt);
+  const previousDate = timestampValue(previousShare?.createdAt);
+  const differentDay = date && date.toDateString() !== (previousDate ?? new Date()).toDateString();
+  if (!continues || differentDay) {
+    const label = continues
+      ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+      : relativeTime(date);
+    const time = createElement("time", "share-time", label);
+    if (date) {
+      time.setAttribute("datetime", date.toISOString());
+      time.title = date.toLocaleString();
+    }
+    meta.append(time);
+  }
 
   if (canDeleteShare(share)) {
-    const remove = createElement("button", "delete-share", "Delete");
+    const remove = createElement("button", "delete-share", "×");
     remove.type = "button";
     remove.setAttribute("aria-label", "Delete this share");
     remove.title = "Delete this share";
@@ -1184,7 +1198,9 @@ function renderShare(share) {
     messages.append(row);
   });
   if (note) messages.append(createElement("p", "note message-bubble", note));
-  article.append(meta, messages);
+  if (meta.childElementCount) article.append(meta);
+  if (!continues) article.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)));
+  article.append(messages);
 
   return article;
 }
@@ -1199,9 +1215,12 @@ function renderFeed() {
     return;
   }
   const fragment = document.createDocumentFragment();
+  let previousShare = null;
   state.shares.forEach((share) => {
-    const item = renderShare(share);
-    if (item) fragment.append(item);
+    const item = renderShare(share, previousShare);
+    if (!item) return;
+    fragment.append(item);
+    previousShare = share;
   });
   feedList.append(fragment);
   updatePlaybackUI();

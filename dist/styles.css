@@ -981,7 +981,6 @@ html[data-theme="dark"] .share-button { color: #151515; }
 
 .feed-list {
   display: grid;
-  gap: clamp(20px, 3vw, 30px);
   margin-top: 18px;
 }
 
@@ -989,21 +988,23 @@ html[data-theme="dark"] .share-button { color: #151515; }
   --bubble-fill: #e9e9ec;
   --bubble-text: #181820;
   --bubble-secondary: #53535d;
-  --sender-width: clamp(48px, 9vw, 66px);
+  --avatar-size: 34px;
   display: grid;
-  grid-template-columns: var(--sender-width) minmax(0, 1fr);
-  grid-template-areas: "sender messages";
-  align-items: end;
-  gap: clamp(10px, 1.6vw, 18px);
+  grid-template-columns: var(--avatar-size) minmax(0, 1fr);
+  grid-template-areas: ". meta" "avatar messages";
+  column-gap: clamp(10px, 1.4vw, 14px);
   width: min(92%, 690px);
 }
 
+.feed-item + .feed-item { margin-top: clamp(20px, 3vw, 30px); }
+.feed-item.is-continuation { margin-top: 6px; }
+
 .feed-item.is-outgoing {
-  --bubble-fill: #2b8efb;
+  --bubble-fill: #79b7f6;
   --bubble-text: #0d1726;
   --bubble-secondary: #102339;
-  grid-template-columns: minmax(0, 1fr) var(--sender-width);
-  grid-template-areas: "messages sender";
+  grid-template-columns: minmax(0, 1fr) var(--avatar-size);
+  grid-template-areas: "meta ." "messages avatar";
   justify-self: end;
 }
 
@@ -1014,19 +1015,27 @@ html[data-theme="dark"] .feed-item {
 }
 
 html[data-theme="dark"] .feed-item.is-outgoing {
-  --bubble-fill: #2462af;
+  --bubble-fill: #3b608c;
   --bubble-text: #fff;
   --bubble-secondary: #dceafb;
 }
 
 .share-meta {
-  grid-area: sender;
+  grid-area: meta;
   display: flex;
-  flex-direction: column;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   min-width: 0;
-  text-align: center;
+  margin: 0 4px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
 }
+
+.is-outgoing .share-meta { justify-content: flex-end; }
+.share-author { overflow-wrap: anywhere; font-weight: 600; }
+.share-time { white-space: nowrap; }
 
 .avatar {
   position: relative;
@@ -1052,25 +1061,11 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   object-fit: cover;
 }
 
-.share-author {
-  --avatar-size: 34px;
-  display: grid;
-  justify-items: center;
-  gap: 5px;
-  width: 100%;
-  min-width: 0;
+.feed-item > .avatar {
+  grid-area: avatar;
+  align-self: start;
+  margin-top: 4px;
 }
-
-.share-meta-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  line-height: 1.15;
-}
-
-.share-time { color: var(--muted); font-size: 12px; }
 
 .shared-tracks {
   grid-area: messages;
@@ -1140,9 +1135,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   font-weight: 400;
 }
 
-.shared-meta { font-size: 14px; }
-.shared-meta b { color: var(--ink); font-weight: 600; }
-
 .provider-set {
   display: inline-flex;
   align-items: center;
@@ -1182,19 +1174,21 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .play-icon { display: block; }
 
 .delete-share {
-  min-height: 24px;
-  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -3px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: inherit;
   cursor: pointer;
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font: 16px/1 system-ui, sans-serif;
 }
 
-.delete-share:hover { color: var(--ink); }
+.delete-share:is(:hover, :focus-visible) { background: var(--tint); color: var(--ink); }
 .delete-share:disabled { cursor: wait; opacity: .45; }
 
 .note {
@@ -1274,7 +1268,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   .selected-song-summary { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; }
   .artwork-preview { width: 48px; height: 48px; }
   .feed-track { --feed-cover-size: 44px; gap: 0 10px; }
-  .share-author { --avatar-size: 30px; }
+  .feed-item { --avatar-size: 30px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
