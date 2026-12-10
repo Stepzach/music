@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-disco-floor" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-dancers" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -68,6 +68,7 @@
         <i class="fa-solid fa-user" aria-hidden="true"></i>
       </button>
     </div>
+    <div class="page-before-floor">
     <header class="masthead">
       <div id="playlist-masthead-artwork" class="playlist-masthead-artwork" aria-hidden="true" hidden></div>
       <h1 id="masthead-title" data-disco-target>resonance</h1>
@@ -315,13 +316,25 @@
         </dialog>
       </section>
     </main>
+    </div>
 
-    <footer id="disco-floor" aria-hidden="true">
-      <div class="disco-floor-row"><span></span><span></span><span></span><span></span></div>
-      <div class="disco-floor-row"><span></span><span></span><span></span><span></span></div>
-      <div class="disco-floor-row"><span></span><span></span></div>
-      <div class="disco-floor-row"><span></span><span></span></div>
-      <div class="disco-floor-row"><span></span></div>
+    <footer class="dance-footer">
+      <div class="dance-line" aria-hidden="true">
+        <img class="dance-person" src="./assets/dancers.svg#dancer-1" alt="" />
+        <img class="dance-person" src="./assets/dancers.svg#dancer-2" alt="" />
+        <img class="dance-person" src="./assets/dancers.svg#dancer-3" alt="" />
+        <img class="dance-person" src="./assets/dancers.svg#dancer-4" alt="" />
+        <img class="dance-person" src="./assets/dancers.svg#dancer-5" alt="" />
+        <img class="dance-person" src="./assets/dancers.svg#dancer-6" alt="" />
+      </div>
+      <div id="disco-floor">
+        <div class="disco-floor-row"><span></span><span></span><span></span><span></span></div>
+        <div class="disco-floor-row"><span></span><span></span><span></span><span></span></div>
+        <div class="disco-floor-row"><span></span><span></span></div>
+        <div class="disco-floor-row"><span></span><span></span></div>
+        <div class="disco-floor-row"><span></span></div>
+        <p class="floor-credit">Website by <a href="https://stephenszachary.com" target="_blank" rel="noopener noreferrer" aria-label="Zach’s portfolio (opens in a new tab)">Zach</a></p>
+      </div>
     </footer>
 
     <dialog id="auth-dialog" class="popup-dialog auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-subtitle">

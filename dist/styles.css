@@ -57,6 +57,7 @@ html[data-theme="dark"] {
 html { background: var(--paper); }
 
 body {
+  --dance-peek: clamp(28px, 4.2vw, 55px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -74,6 +75,47 @@ body {
 #disco-rig { z-index: 2 !important; }
 #disco-line { width: 2px !important; background: var(--chain) !important; }
 
+.page-before-floor {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: var(--dance-peek);
+}
+
+.dance-footer {
+  flex: none;
+  margin-top: calc(0px - var(--dance-peek));
+  isolation: isolate;
+}
+
+.dance-line {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  justify-items: center;
+  width: min(96%, 1550px);
+  margin: 0 auto calc(0px - clamp(18px, 3.2vw, 46px));
+  pointer-events: none;
+}
+
+.dance-person {
+  display: block;
+  width: 100%;
+  height: clamp(145px, 22vw, 310px);
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+@media (max-width: 840px) {
+  .dance-line { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dance-person:nth-child(3), .dance-person:nth-child(5) { display: none; }
+}
+
+@media (max-width: 540px) {
+  .dance-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dance-person:first-child { display: none; }
+}
+
 #disco-floor {
   --floor-light: #fff;
   --floor-glow: .085;
@@ -85,17 +127,14 @@ body {
   overflow: hidden;
   display: grid;
   grid-template-rows: 1fr 1fr 2fr 3fr 4fr;
-  flex: none;
-  height: clamp(112px, 17vw, 248px);
-  margin-top: auto;
-  background: #151515;
-  pointer-events: none;
+  height: clamp(172px, 25vw, 384px);
+  background: #353438;
 }
 
 html[data-theme="dark"] #disco-floor {
   --floor-light: #39393f;
   --floor-glow: .12;
-  background: var(--paper);
+  background: #212125;
 }
 
 /* Each column holds one pair of tiles. Successive rows reverse the light half. */
@@ -144,6 +183,26 @@ html[data-theme="dark"] #disco-floor {
 }
 
 html.is-playing #disco-floor > #disco-spots { opacity: .46; }
+
+.floor-credit {
+  position: absolute;
+  z-index: 2;
+  right: clamp(16px, 3vw, 48px);
+  bottom: clamp(12px, 2vw, 28px);
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(13px, 1.2vw, 17px);
+  line-height: 1.4;
+}
+
+.floor-credit a {
+  display: inline-block;
+  margin-block: -5px;
+  padding-block: 5px;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.floor-credit a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 button, input { font: inherit; }
 
@@ -208,7 +267,7 @@ html.is-route-loading .top-controls,
 html.is-route-loading .playlist-fixed-actions,
 html.is-route-loading .masthead,
 html.is-route-loading .page-shell,
-html.is-route-loading #disco-floor {
+html.is-route-loading .dance-footer {
   opacity: 0;
   pointer-events: none;
   transition: opacity .3s ease;
@@ -226,7 +285,7 @@ html.is-route-loading.is-route-revealing .top-controls,
 html.is-route-loading.is-route-revealing .playlist-fixed-actions,
 html.is-route-loading.is-route-revealing .masthead,
 html.is-route-loading.is-route-revealing .page-shell,
-html.is-route-loading.is-route-revealing #disco-floor {
+html.is-route-loading.is-route-revealing .dance-footer {
   opacity: 1;
   transition-delay: .23s;
   visibility: visible;
