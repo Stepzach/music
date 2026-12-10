@@ -54,10 +54,12 @@ const feedList = $("#feed-list");
 const toastRoot = $("#toast-root");
 const themeToggle = $("#theme-toggle");
 const themeColor = $("meta[name='theme-color']");
+const pageBeforeFloor = $(".page-before-floor");
 const masthead = $(".masthead");
 const mastheadTitle = $("#masthead-title");
 const mastheadTagline = $("#masthead-tagline");
 const mastheadDancers = masthead.querySelectorAll(".playlist-masthead-dancer");
+const homeDancerSources = Array.from(mastheadDancers, (image) => image.getAttribute("src"));
 const authDialog = $("#auth-dialog");
 const homeView = $("#home-view");
 const playlistView = $("#playlist-view");
@@ -149,6 +151,8 @@ const appearancePreview = $("#appearance-preview");
 const appearanceTopHue = $("#appearance-top-hue");
 const appearanceBottomHue = $("#appearance-bottom-hue");
 const appearanceDancerSlot = $("#appearance-dancer-slot");
+const outerDancerOptions = [...appearanceDancerSlot.querySelectorAll("option[data-wide]")];
+const wideDancerLayout = matchMedia("(min-width: 841px)");
 const appearanceDancerChoices = $("#appearance-dancer-choices");
 let appearanceDraft = null;
 let appearanceEdited = false;
@@ -1370,18 +1374,19 @@ function playlistDancerSrc(id) {
 
 function renderMasthead() {
   const playlistName = state.activePlaylist?.playlistName || "";
+  let dancerSources = homeDancerSources;
   if (state.activePlaylist) {
     const { topHue, bottomHue, dancers } = getPlaylistAppearance(state.activePlaylist);
-    masthead.style.setProperty("--playlist-hue-top", topHue);
-    masthead.style.setProperty("--playlist-hue-bottom", bottomHue);
-    mastheadDancers.forEach((image, index) => {
-      const src = playlistDancerSrc(dancers[index]);
-      if (image.getAttribute("src") !== src) image.src = src;
-    });
+    pageBeforeFloor.style.setProperty("--playlist-hue-top", topHue);
+    pageBeforeFloor.style.setProperty("--playlist-hue-bottom", bottomHue);
+    dancerSources = dancers.map(playlistDancerSrc);
   } else {
-    masthead.style.removeProperty("--playlist-hue-top");
-    masthead.style.removeProperty("--playlist-hue-bottom");
+    pageBeforeFloor.style.removeProperty("--playlist-hue-top");
+    pageBeforeFloor.style.removeProperty("--playlist-hue-bottom");
   }
+  mastheadDancers.forEach((image, index) => {
+    if (image.getAttribute("src") !== dancerSources[index]) image.src = dancerSources[index];
+  });
   masthead.classList.toggle("is-playlist", Boolean(playlistName));
   mastheadTitle.textContent = playlistName || SITE_TITLE;
   mastheadTagline.hidden = Boolean(playlistName);
@@ -2675,6 +2680,17 @@ const dancerDescriptions = [
   "Striped teal shirt and red trousers", "Peach shirt and purple trousers", "Yellow blouse and red skirt",
 ];
 
+function syncDancerPositions() {
+  if (wideDancerLayout.matches) {
+    appearanceDancerSlot.append(...outerDancerOptions);
+  } else {
+    if (appearanceDancerSlot.value === "0") appearanceDancerSlot.value = "1";
+    if (appearanceDancerSlot.value === "3") appearanceDancerSlot.value = "2";
+    outerDancerOptions.forEach(option => option.remove());
+  }
+  if (playlistSettingsDialog.open && appearanceDraft) refreshAppearancePreview();
+}
+
 function refreshAppearancePreview() {
   appearancePreview.querySelector("strong").textContent = renamePlaylistName.value.trim() || "Playlist";
   const hues = [[appearanceTopHue, "top", appearanceDraft.topHue], [appearanceBottomHue, "bottom", appearanceDraft.bottomHue]];
@@ -2687,8 +2703,17 @@ function refreshAppearancePreview() {
   }
   const slot = Number(appearanceDancerSlot.value);
   appearancePreview.querySelectorAll("img").forEach((img, index) => {
-    const src = playlistDancerSrc(appearanceDraft.dancers[index]);
-    if (img.getAttribute("src") !== src) img.src = src;
+    const id = appearanceDraft.dancers[index];
+    let portrait = img;
+    if (img.getAttribute("src") !== playlistDancerSrc(id)) {
+      // Start with the chosen thumbnail so the image never has to repaint a
+      // different fragment of the same SVG on an existing image element.
+      const thumbnail = appearanceDancerChoices.querySelector(`input[value="${id}"] + img`);
+      portrait = thumbnail.cloneNode(false);
+      portrait.className = img.className;
+      img.replaceWith(portrait);
+    }
+    portrait.classList.toggle("is-editing-position", index === slot);
   });
   for (const input of appearanceDancerChoices.querySelectorAll("input")) {
     input.checked = Number(input.value) === appearanceDraft.dancers[slot];
@@ -3392,6 +3417,8 @@ for (const [input, key] of [[appearanceTopHue, "topHue"], [appearanceBottomHue, 
     refreshAppearancePreview();
   });
 }
+syncDancerPositions();
+wideDancerLayout.addEventListener("change", syncDancerPositions);
 appearanceDancerSlot.addEventListener("change", refreshAppearancePreview);
 appearanceDancerChoices.addEventListener("change", (event) => {
   if (!appearanceDraft || !event.target.matches('input[name="appearance-dancer"]')) return;

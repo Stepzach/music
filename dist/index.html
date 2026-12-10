@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-playlist-appearance" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-connected-playlist" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -76,12 +76,14 @@
         <span></span><span></span><span></span><span></span>
         <div class="masthead-tile-rows"><span></span><span></span><span></span><span></span></div>
       </div>
-      <img class="playlist-masthead-dancer playlist-masthead-extra" alt="" loading="lazy" />
-      <img class="playlist-masthead-dancer" alt="" />
-      <h1 id="masthead-title">Resonance</h1>
-      <p id="masthead-tagline" class="tagline">Shared playlists</p>
-      <img class="playlist-masthead-dancer" alt="" />
-      <img class="playlist-masthead-dancer playlist-masthead-extra" alt="" loading="lazy" />
+      <img class="playlist-masthead-dancer playlist-masthead-extra" src="./assets/dancers.svg?v=20261210-redraw#dancer-5" alt="" loading="lazy" />
+      <img class="playlist-masthead-dancer" src="./assets/dancers.svg?v=20261210-redraw#dancer-2" alt="" />
+      <div class="masthead-copy">
+        <h1 id="masthead-title">Resonance</h1>
+        <p id="masthead-tagline" class="tagline">Shared playlists</p>
+      </div>
+      <img class="playlist-masthead-dancer" src="./assets/playlist-dancers.svg?v=20261210-cast#dancer-8" alt="" />
+      <img class="playlist-masthead-dancer playlist-masthead-extra" src="./assets/playlist-dancers.svg?v=20261210-cast#dancer-12" alt="" loading="lazy" />
     </header>
 
     <main id="app-root" class="page-shell">
@@ -315,7 +317,7 @@
               </label>
               <div id="playlist-appearance" hidden>
                 <div id="appearance-preview" class="appearance-preview" aria-hidden="true">
-                  <img alt="" /><img alt="" /><strong></strong><img alt="" /><img alt="" />
+                  <img class="appearance-preview-extra" alt="" /><img alt="" /><strong></strong><img alt="" /><img class="appearance-preview-extra" alt="" />
                   <div class="masthead-tile-rows"><span></span><span></span><span></span><span></span></div>
                 </div>
                 <div class="appearance-colors">
@@ -327,8 +329,8 @@
                   <select id="appearance-dancer-slot" aria-label="Dancer position">
                     <option value="1">Left dancer</option>
                     <option value="2">Right dancer</option>
-                    <option value="0">Outer left · wide screens</option>
-                    <option value="3">Outer right · wide screens</option>
+                    <option value="0" data-wide>Outer left · wide screens</option>
+                    <option value="3" data-wide>Outer right · wide screens</option>
                   </select>
                   <div id="appearance-dancer-choices"></div>
                 </fieldset>
@@ -478,6 +480,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-playlist-appearance"></script>
+    <script type="module" src="./app.js?v=20261210-connected-playlist"></script>
   </body>
 </html>
