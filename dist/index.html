@@ -38,14 +38,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-playlist-transition" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-playlist-spinner" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
     <div id="route-loader" class="route-loader" aria-hidden="true">
-      <span class="route-loader-ball">
-        <img src="data:image/webp;base64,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" width="72" height="72" alt="" />
-      </span>
+      <span class="route-loader-spinner"></span>
     </div>
     <span id="route-status" class="visually-hidden" role="status">Loading Resonance…</span>
     <div id="playlist-fixed-actions" class="playlist-fixed-actions" hidden>
@@ -475,6 +473,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-playlist-transition"></script>
+    <script type="module" src="./app.js?v=20261210-playlist-spinner"></script>
   </body>
 </html>

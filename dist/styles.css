@@ -258,7 +258,6 @@ a { color: inherit; }
 
 .skip-link:focus { top: 1rem; }
 
-/* The same paper and mirrored ball bridge the initial load and playlist navigation. */
 .route-loader {
   position: fixed;
   z-index: 100;
@@ -280,60 +279,35 @@ html.is-route-loading .route-loader {
 }
 
 html.is-navigating .route-loader {
-  transition: opacity 100ms ease-out;
+  transition: opacity 160ms ease-in-out;
 }
 
 html.is-navigation-revealing .route-loader,
 html.is-route-revealing .route-loader {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease-in-out;
+  transition: opacity 300ms ease-in-out;
 }
 
 html.is-route-loading:not(.is-route-revealing) :is(.top-controls, .playlist-fixed-actions, .page-before-floor, .dance-footer) {
   visibility: hidden;
 }
 
-.route-loader-ball {
-  position: relative;
-  width: 54px;
+.route-loader-spinner {
+  width: 32px;
   aspect-ratio: 1;
-  transform-origin: 50% 0;
-}
-
-.route-loader-ball img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.route-loader-ball::after {
-  position: absolute;
-  inset: 0;
-  clip-path: circle(42% at 50% 52%);
-  background: linear-gradient(110deg, transparent 42%, rgb(255 255 255 / .48) 50%, transparent 58%);
-  background-size: 260% 100%;
-  background-position: 100% 0;
-  content: "";
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:is(.is-navigating, .is-route-loading) .route-loader-ball {
-    animation: loader-sway 1.8s ease-in-out infinite alternate;
+  html:is(.is-navigating, .is-route-loading) .route-loader-spinner {
+    animation: route-spin .8s linear infinite;
   }
 
-  html:is(.is-navigating, .is-route-loading) .route-loader-ball::after {
-    animation: loader-glint 1.6s ease-in-out infinite;
-  }
-
-  @keyframes loader-sway {
-    from { transform: rotate(-5deg); }
-    to { transform: rotate(5deg); }
-  }
-
-  @keyframes loader-glint {
-    from { background-position: 100% 0; }
-    75%, to { background-position: 0 0; }
+  @keyframes route-spin {
+    to { transform: rotate(1turn); }
   }
 }
 

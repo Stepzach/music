@@ -168,7 +168,12 @@ const joinPublicPlaylistStatus = $("#join-public-playlist-status");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const routeStatus = $("#route-status");
 const navigationSurfaces = [pageBeforeFloor, playlistFixedActions, $(".top-controls"), $(".dance-footer")];
+const SPINNER_MIN_MS = 1000;
+const COVER_FADE_MS = 160;
+const REVEAL_FADE_MS = 300;
 let navigationMotion = null;
+let resolveInitialReveal;
+const initialReveal = new Promise(resolve => { resolveInitialReveal = resolve; });
 const descriptionMeta = $("meta[name='description']");
 const ogTitleMeta = $("#og-title");
 const ogDescriptionMeta = $("#og-description");
@@ -1428,8 +1433,18 @@ function showView(name) {
   scrollToPageTop();
 }
 
-function finishInitialRouteLoad() {
+function waitForMotion(ms) {
+  return reducedMotion.matches || ms <= 0 ? Promise.resolve() : new Promise(resolve => window.setTimeout(resolve, ms));
+}
+
+function waitForSpinner(startedAt) {
+  return waitForMotion(SPINNER_MIN_MS - (performance.now() - startedAt));
+}
+
+async function finishInitialRouteLoad() {
   if (!state.initialRouteLoading || state.initialRouteRevealed) return;
+  await waitForSpinner(performance.getEntriesByName("first-paint")[0]?.startTime ?? 0);
+  if (state.initialRouteRevealed) return;
   state.initialRouteRevealed = true;
 
   routeStatus.textContent = "";
@@ -1438,40 +1453,45 @@ function finishInitialRouteLoad() {
   window.__discoSkipEntrance = true;
 
   cueDisco();
+  resolveInitialReveal();
   window.setTimeout(() => {
     document.documentElement.classList.remove("is-route-loading", "is-route-revealing");
-  }, reducedMotion.matches ? 0 : 160);
+  }, reducedMotion.matches ? 0 : REVEAL_FADE_MS);
 }
 
 // Share the cover between a history lookup and the view it resolves to.
 // Each navigation owns its reveal, so late snapshots can't dismiss a newer one.
-function coverNavigation(label) {
+function coverNavigation(label, startedAt) {
   if (state.initialRouteLoading && !state.initialRouteRevealed) return null;
   const root = document.documentElement;
   const previous = navigationMotion;
   const coverInProgress = previous && !previous.revealing;
+  // A route lookup and its feed share one spinner interval, even if the lookup was slow.
+  startedAt ??= coverInProgress ? previous.startedAt : performance.now();
   clearTimeout(previous?.timer);
   root.classList.remove("is-route-loading", "is-route-revealing", "is-navigation-revealing");
   root.classList.add("is-navigating");
   if (routeStatus.textContent !== label) routeStatus.textContent = label;
   for (const surface of navigationSurfaces) surface.inert = true;
   const motion = {
-    covered: coverInProgress ? previous.covered : new Promise(resolve => {
-      if (reducedMotion.matches) resolve();
-      else window.setTimeout(resolve, 100);
-    }),
+    startedAt,
+    covered: coverInProgress ? previous.covered : waitForMotion(COVER_FADE_MS),
+    minimumElapsed: waitForSpinner(startedAt),
     focusOnReveal: false,
     revealing: false,
     timer: 0,
   };
   navigationMotion = motion;
   // A slow or offline read must leave the page usable, including its Back button.
-  motion.timer = window.setTimeout(() => revealNavigation(motion, motion.focusOnReveal), 1100);
+  const timeLeft = Math.max(COVER_FADE_MS, 1500 - (performance.now() - startedAt));
+  motion.timer = window.setTimeout(() => revealNavigation(motion, motion.focusOnReveal), timeLeft);
   return motion;
 }
 
-function revealNavigation(motion, focusHeading = false) {
+async function revealNavigation(motion, focusHeading = false) {
   if (!motion || navigationMotion !== motion || motion.revealing) return;
+  await motion.minimumElapsed;
+  if (navigationMotion !== motion || motion.revealing) return;
   clearTimeout(motion.timer);
   motion.revealing = true;
   const root = document.documentElement;
@@ -1483,7 +1503,7 @@ function revealNavigation(motion, focusHeading = false) {
     if (navigationMotion !== motion) return;
     root.classList.remove("is-navigating", "is-navigation-revealing");
     navigationMotion = null;
-  }, reducedMotion.matches ? 0 : 160);
+  }, reducedMotion.matches ? 0 : REVEAL_FADE_MS);
 }
 
 function readableError(error, fallback = "Something went wrong. Try again.") {
@@ -2090,17 +2110,18 @@ function subscribeToPlaylistShares(shareToReveal = "", motion = null) {
     updatePlaylistSummary(playlistId, state.shares);
     renderPlaylistDetails();
     renderFeed();
-    revealNavigation(motion, !shareToReveal);
+    const visible = revealNavigation(motion, !shareToReveal);
     if (shareToReveal) {
       const article = document.getElementById(`share-${shareToReveal}`);
       if (article) {
         // A cached snapshot can arrive before the feed becomes visible on a direct link.
-        requestAnimationFrame(() => {
-          if (generation !== state.feedGeneration) return;
+        const ready = !motion && state.initialRouteLoading ? initialReveal : visible;
+        ready.then(() => requestAnimationFrame(() => {
+          if (generation !== state.feedGeneration || (navigationMotion && navigationMotion !== motion)) return;
           const target = document.getElementById(article.id);
           target?.scrollIntoView({ block: "center" });
           target?.querySelector(".play-button")?.focus({ preventScroll: true });
-        });
+        }));
         shareToReveal = "";
       } else if (!snapshot.metadata.fromCache) {
         toast("That song is no longer in this playlist.");
@@ -2118,13 +2139,13 @@ function subscribeToPlaylistShares(shareToReveal = "", motion = null) {
   });
 }
 
-async function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "" } = {}) {
+async function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "", startedAt } = {}) {
   if (!playlist?.id || (!state.user && playlist.visibility !== "public")) return;
   const request = ++state.routeRequest;
   const membership = membershipForPlaylist(playlist.id);
   const code = cleanText(playlist.inviteCode || membership?.inviteCode, 4);
   if (updateRoute && code) writePlaylistRoute(code);
-  const motion = coverNavigation("Opening playlist…");
+  const motion = coverNavigation("Opening playlist…", startedAt);
   if (motion) {
     await motion.covered;
     if (request !== state.routeRequest) return;
@@ -2169,8 +2190,8 @@ async function backToHome({ updateRoute = true, animate = true } = {}) {
   renderMasthead();
   showView("home");
   renderHome();
-  revealNavigation(motion || navigationMotion, Boolean(motion));
-  return true;
+  await revealNavigation(motion || navigationMotion, Boolean(motion));
+  return request === state.routeRequest;
 }
 
 function playlistRouteCode() {
@@ -2221,14 +2242,15 @@ async function openPlaylistFromRoute() {
   const target = notificationRoute();
   if (!code && !target) return;
   const request = ++state.routeRequest;
-  coverNavigation("Opening playlist…");
+  const lookup = coverNavigation("Opening playlist…");
+  const routeOptions = { updateRoute: false, startedAt: lookup?.startedAt };
   try {
     if (target) {
       const playlistRef = doc(db, "sharedPlaylists", target.playlistId);
       const member = state.user ? await getDoc(doc(playlistRef, "members", state.user.uid)) : null;
       if (request !== state.routeRequest) return;
       if (member?.exists()) {
-        return enterPlaylist({ ...member.data(), id: target.playlistId }, { updateRoute: false, shareToReveal: target.shareId });
+        return enterPlaylist({ ...member.data(), id: target.playlistId }, { ...routeOptions, shareToReveal: target.shareId });
       }
       const playlist = await getDoc(playlistRef).catch((error) => {
         if (error.code !== "permission-denied") throw error;
@@ -2236,7 +2258,7 @@ async function openPlaylistFromRoute() {
       });
       if (request !== state.routeRequest) return;
       if (playlist?.data()?.visibility === "public") {
-        return enterPlaylist(playlistDescriptor(playlist.id, playlist.data()), { updateRoute: false, shareToReveal: target.shareId });
+        return enterPlaylist(playlistDescriptor(playlist.id, playlist.data()), { ...routeOptions, shareToReveal: target.shareId });
       } else if (!state.user) {
         if (await backToHome({ updateRoute: false })) showAuth("signIn");
       } else {
@@ -2253,7 +2275,7 @@ async function openPlaylistFromRoute() {
       const matches = await getDocs(publicByCode);
       if (request !== state.routeRequest) return;
       const match = matches.docs[0];
-      if (match) return enterPlaylist(playlistDescriptor(match.id, match.data()), { updateRoute: false });
+      if (match) return enterPlaylist(playlistDescriptor(match.id, match.data()), routeOptions);
       return showJoinForRoute(code);
     }
     const codeSnapshot = await getDoc(doc(db, "playlistCodes", code));
@@ -2271,14 +2293,14 @@ async function openPlaylistFromRoute() {
     const membershipSnapshot = await getDoc(doc(db, "sharedPlaylists", playlistId, "members", state.user.uid));
     if (request !== state.routeRequest) return;
     if (membershipSnapshot.exists()) {
-      return enterPlaylist({ id: playlistId, ...membershipSnapshot.data() }, { updateRoute: false });
+      return enterPlaylist({ id: playlistId, ...membershipSnapshot.data() }, routeOptions);
     }
 
     try {
       const playlistSnapshot = await getDoc(doc(db, "sharedPlaylists", playlistId));
       if (request !== state.routeRequest) return;
       if (playlistSnapshot.exists() && isPublicPlaylist(playlistSnapshot.data())) {
-        return enterPlaylist(playlistDescriptor(playlistId, playlistSnapshot.data()), { updateRoute: false });
+        return enterPlaylist(playlistDescriptor(playlistId, playlistSnapshot.data()), routeOptions);
       }
     } catch (error) {
       if (error?.code !== "permission-denied") throw error;
