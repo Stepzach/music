@@ -164,7 +164,7 @@ const ogDescriptionMeta = $("#og-description");
 const ogUrlMeta = $("#og-url");
 const twitterTitleMeta = $("#twitter-title");
 const twitterDescriptionMeta = $("#twitter-description");
-const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-dancers";
+const DISCO_ENGINE_URL = "./disco-engine.js?v=20261210-playlist-gradients";
 const MAX_TRACKS_PER_SHARE = 12;
 const SITE_TITLE = "Resonance";
 const SITE_DESCRIPTION = "Shared playlists for the people you love.";
@@ -1263,15 +1263,19 @@ function scheduleFeedPreviewRefresh() {
   }, DEEZER_PREVIEW_REFRESH_MS);
 }
 
-function playlistDancerPair(playlistId) {
-  // Hash the permanent ID so everyone sees the same pair, even after a rename.
+function playlistVisualSeed(playlistId) {
+  // The permanent ID keeps the dancers and colours consistent across visits and renames.
   let hash = 2166136261;
   for (let i = 0; i < playlistId.length; i++) {
     hash = Math.imul(hash ^ playlistId.charCodeAt(i), 16777619);
   }
+  return hash >>> 0;
+}
+
+function playlistDancerPair(seed) {
   const dancerCount = 12;
   const partnersPerDancer = dancerCount - 1;
-  const pair = (hash >>> 0) % (dancerCount * partnersPerDancer);
+  const pair = seed % (dancerCount * partnersPerDancer);
   const left = Math.floor(pair / partnersPerDancer) + 1;
   const partner = pair % partnersPerDancer + 1;
   return [left, partner >= left ? partner + 1 : partner];
@@ -1280,7 +1284,13 @@ function playlistDancerPair(playlistId) {
 function renderMasthead() {
   const playlistName = state.activePlaylist?.playlistName || "";
   if (state.activePlaylist) {
-    const pair = playlistDancerPair(state.activePlaylist.id);
+    const seed = playlistVisualSeed(state.activePlaylist.id);
+    const topHue = (seed >>> 3) % 360;
+    // Keep the two hues within 35–95 degrees of each other for a soft transition.
+    const hueSpread = 35 + 60 * (seed & 0xffff) / 0xffff;
+    masthead.style.setProperty("--playlist-hue-top", topHue);
+    masthead.style.setProperty("--playlist-hue-bottom", ((topHue + hueSpread) % 360).toFixed(2));
+    const pair = playlistDancerPair(seed);
     mastheadDancers.forEach((image, index) => {
       const dancer = pair[index];
       const sheet = dancer <= 6 ? "dancers.svg?v=20261210-redraw" : "playlist-dancers.svg?v=20261210-cast";

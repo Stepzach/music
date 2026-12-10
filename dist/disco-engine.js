@@ -405,8 +405,9 @@ const PALETTE = {
     const target = document.querySelector('[data-disco-target]');
     // Mobile browsers fire resize events as their toolbar folds while a page
     // scrolls. Keep the original top-of-page ball layout through that change.
-    if (target && !keepMobileLayout && (!isMobile || window.scrollY < 2)) {
-      const top = target.getBoundingClientRect().top;
+    if (target && !keepMobileLayout) {
+      // Use its position at the top of the page even if the user resizes mid-scroll.
+      const top = target.getBoundingClientRect().top + window.scrollY;
       const gap = Math.max(16, nextSize * 0.12);
       nextSize = Math.round(Math.min(nextSize, Math.max(64, top - gap - 24)));   // never reaches the words
       nextLineLen = Math.max(24, Math.round(top - gap - nextSize));
