@@ -97,6 +97,9 @@ html[data-theme="dark"] #disco-beams {
 }
 
 .page-before-floor {
+  --banner-radius: 24px;
+  --banner-inset: 12px;
+  --banner-control-radius: calc(var(--banner-radius) - var(--banner-inset));
   min-height: 100vh;
   min-height: 100dvh;
   padding-bottom: var(--dance-peek);
@@ -500,13 +503,13 @@ html[data-theme="dark"] .theme-toggle-sun {
   padding: clamp(13px, 2.2vw, 24px) clamp(10px, 2vw, 22px) var(--strip-height);
   text-align: center;
   overflow: hidden;
-  border-radius: clamp(12px, 2vw, 20px) clamp(12px, 2vw, 20px) 0 0;
+  border-radius: var(--banner-radius) var(--banner-radius) 0 0;
 }
 
 html[data-theme="dark"] .page-before-floor,
 html[data-theme="dark"] .appearance-preview {
-  --banner-start: hsl(var(--playlist-hue-top, 191) 28% 26%);
-  --banner-end: hsl(var(--playlist-hue-bottom, 275) 30% 29%);
+  --banner-start: hsl(var(--playlist-hue-top, 191) 22% 26%);
+  --banner-end: hsl(var(--playlist-hue-bottom, 275) 24% 29%);
   --banner-ink: #faf8fc;
   --banner-muted: #e1dee8;
   --banner-outline: #e1dee8b3;
@@ -533,7 +536,7 @@ html[data-theme="dark"] .masthead {
 .playlist-tile-glow::after {
   position: absolute;
   inset: auto 0 0;
-  height: 42%;
+  height: 80%;
   background: linear-gradient(transparent, var(--banner-end) calc(100% - 1px));
   content: "";
 }
@@ -632,7 +635,7 @@ html[data-theme="dark"] .masthead .tagline { color: var(--banner-muted); }
 
 .home-discovery,
 .playlist-sharing {
-  border-radius: 0 0 20px 20px;
+  border-radius: 0 0 var(--banner-radius) var(--banner-radius);
   background: linear-gradient(to bottom, var(--banner-end), var(--banner-start));
   color: var(--banner-ink);
 }
@@ -648,9 +651,12 @@ html[data-theme="dark"] .masthead .tagline { color: var(--banner-muted); }
 
 .composer input::placeholder { color: var(--muted); }
 
-html[data-theme="dark"] .composer :is(.song-picker, .selected-song-summary, #song-note) {
-  --tint: #35353b;
-  --surface: #2e2e34;
+html[data-theme="dark"] :is(.home-discovery, .composer) {
+  --surface: var(--paper);
+}
+
+html[data-theme="dark"] .composer .search-field {
+  background: var(--paper);
 }
 
 .feed { padding: 27px 0 45px; }
@@ -679,10 +685,10 @@ h2 {
   align-items: center;
   gap: 10px;
   min-height: 59px;
-     padding: 0 15px 0 17px;
-    margin: 0 10px 0 10px;
+  padding: 0 15px 0 17px;
+  margin: 0 var(--banner-inset);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--banner-control-radius);
   background: var(--tint);
   transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
 }
@@ -756,12 +762,11 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  margin-top: 7px;
+  margin: 0 var(--banner-inset);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--banner-control-radius);
   background: var(--surface);
   box-shadow: 0 10px 30px rgba(0,0,0,.06);
-      margin: 0px 8px;
 }
 
 .search-results:empty { display: none; }
@@ -858,7 +863,7 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
   gap: 13px;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--banner-control-radius);
   background: var(--surface);
 }
 
@@ -1683,13 +1688,14 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   grid-template-columns: repeat(2, minmax(0, 244px));
   justify-content: center;
   gap: 8px;
-  padding: 12px;
+  padding: var(--banner-inset);
 }
 
 .home-actions .quiet-button {
   min-width: 0;
   min-height: 44px;
   padding: 5px 9px;
+  border-radius: var(--banner-control-radius);
   text-wrap: balance;
 }
 
@@ -2173,8 +2179,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   margin: 0;
 }
 
-/* The form previously ended flush with the composer border. */
-.playlist-view .composer-content { padding-bottom: 13px; }
+.playlist-view .composer-content { padding-bottom: var(--banner-inset); }
 
 .member-dialog,
 .popup-dialog {
