@@ -58,6 +58,7 @@ const themeColor = $("meta[name='theme-color']");
 const masthead = $(".masthead");
 const mastheadTitle = $("#masthead-title");
 const mastheadTagline = $("#masthead-tagline");
+const mastheadDancers = masthead.querySelectorAll(".playlist-masthead-dancer");
 const authDialog = $("#auth-dialog");
 const homeView = $("#home-view");
 const playlistView = $("#playlist-view");
@@ -1262,8 +1263,31 @@ function scheduleFeedPreviewRefresh() {
   }, DEEZER_PREVIEW_REFRESH_MS);
 }
 
+function playlistDancerPair(playlistId) {
+  // Hash the permanent ID so everyone sees the same pair, even after a rename.
+  let hash = 2166136261;
+  for (let i = 0; i < playlistId.length; i++) {
+    hash = Math.imul(hash ^ playlistId.charCodeAt(i), 16777619);
+  }
+  const dancerCount = 12;
+  const partnersPerDancer = dancerCount - 1;
+  const pair = (hash >>> 0) % (dancerCount * partnersPerDancer);
+  const left = Math.floor(pair / partnersPerDancer) + 1;
+  const partner = pair % partnersPerDancer + 1;
+  return [left, partner >= left ? partner + 1 : partner];
+}
+
 function renderMasthead() {
   const playlistName = state.activePlaylist?.playlistName || "";
+  if (state.activePlaylist) {
+    const pair = playlistDancerPair(state.activePlaylist.id);
+    mastheadDancers.forEach((image, index) => {
+      const dancer = pair[index];
+      const sheet = dancer <= 6 ? "dancers.svg?v=20261210-redraw" : "playlist-dancers.svg?v=20261210-cast";
+      const src = `./assets/${sheet}#dancer-${dancer}`;
+      if (image.getAttribute("src") !== src) image.src = src;
+    });
+  }
   masthead.classList.toggle("is-playlist", Boolean(playlistName));
   mastheadTitle.textContent = playlistName || SITE_TITLE;
   mastheadTagline.hidden = Boolean(playlistName);
