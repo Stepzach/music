@@ -2176,6 +2176,8 @@ html[data-theme="dark"] .play-button { color: #151515; }
   font-size: 15px;
 }
 
+#playlist-push-status:not(:empty) { margin-top: 4px; }
+
 #playlist-push-button,
 #playlist-push-skeleton,
 #playlist-push-retry { grid-area: 1 / 2; justify-self: end; }
@@ -2199,24 +2201,24 @@ html[data-theme="dark"] .play-button { color: #151515; }
 }
 
 .account-dialog[open] {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
   overflow: hidden;
 }
 
-.account-dialog > .popup-dialog-card {
-  grid-area: 1 / 1;
-  min-height: 0;
-  overflow-y: auto;
-}
+#account-profile-content { overflow-y: auto; }
 
 #account-profile-content[inert] { visibility: hidden; }
 
 /* The profile sets the size for both views, even with an open name editor. */
 #sign-out-confirmation {
+  position: absolute;
+  inset: 0;
   display: grid;
   align-content: safe center;
-  contain: size;
+  overflow-y: auto;
 }
 
 #sign-out-status:not(:empty) { margin-top: 10px; }
