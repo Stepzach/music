@@ -1021,6 +1021,7 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
   --bubble-text: #181820;
   --bubble-secondary: #53535d;
   --avatar-size: 34px;
+  --same-sender-gap: 4px;
   display: grid;
   grid-template-columns: var(--avatar-size) minmax(0, 1fr);
   grid-template-areas: ". meta" "avatar messages";
@@ -1029,7 +1030,7 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
 }
 
 .feed-item + .feed-item { margin-top: clamp(20px, 3vw, 30px); }
-.feed-item.is-continuation { margin-top: 6px; }
+.feed-item.is-continuation { margin-top: var(--same-sender-gap); }
 
 .feed-item.is-outgoing {
   --bubble-fill: var(--outgoing-fill);
@@ -1128,15 +1129,14 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 
 .feed-item > .avatar {
   grid-area: avatar;
-  align-self: start;
-  margin-top: 4px;
+  align-self: end;
 }
 
 .shared-tracks {
   grid-area: messages;
   display: grid;
   justify-items: start;
-  gap: 6px;
+  gap: var(--same-sender-gap);
   min-width: 0;
 }
 
@@ -1342,8 +1342,19 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   .share-button { width: 100%; }
   .selected-song-summary { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; }
   .artwork-preview { width: 48px; height: 48px; }
-  .feed-track { --feed-cover-size: 44px; gap: 0 10px; }
   .feed-item { --avatar-size: 30px; }
+  .share-meta { font-size: 11.5px; line-height: 15px; }
+  .feed-track { --feed-cover-size: 40px; padding-left: 8px; column-gap: 10px; }
+  .feed-track .track-copy h3 { font-size: 15px; line-height: 1.15; }
+  .feed-track .track-copy p { margin-top: 2px; line-height: 1.15; }
+
+  /* The artwork sits 8px inside the 20px bubble curve (9px at the incoming tail). */
+  .feed-track .artwork-preview { border-radius: 12px; overflow: visible; }
+  .is-incoming .feed-track .artwork-preview { border-bottom-left-radius: 1px; }
+  .feed-track .cover { border-radius: inherit; }
+  .feed-track .artwork-play-icon { width: 28px; height: 28px; }
+  /* Keep a 44px play target around the smaller artwork. */
+  .feed-track .artwork-preview::after { position: absolute; inset: -2px; content: ""; }
 }
 
 @media (prefers-reduced-motion: reduce) {
