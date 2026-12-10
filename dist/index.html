@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-compact-profile" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-community" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -151,8 +151,12 @@
           </section>
 
           <section class="playlist-section" aria-labelledby="community-playlists-title">
-            <div class="playlist-section-heading">
+            <div class="playlist-section-heading community-playlists-heading">
               <h2 id="community-playlists-title">Community playlists</h2>
+              <div id="community-playlist-filters" role="group" aria-label="Filter community playlists" hidden>
+                <button id="community-filter-all" class="quiet-button community-filter" type="button" aria-controls="community-playlist-list" aria-pressed="true">All</button>
+                <button id="community-filter-contributed" class="quiet-button community-filter" type="button" aria-controls="community-playlist-list" aria-pressed="false">You contributed</button>
+              </div>
             </div>
             <div id="community-playlist-list" class="playlist-list"></div>
           </section>
@@ -426,6 +430,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-profile"></script>
+    <script type="module" src="./app.js?v=20261210-community"></script>
   </body>
 </html>

@@ -97,6 +97,9 @@ const accountPictureFile = $("#account-picture-file");
 const accountChoosePicture = $("#account-choose-picture");
 const yourPlaylistList = $("#your-playlist-list");
 const communityPlaylistList = $("#community-playlist-list");
+const communityFilters = $("#community-playlist-filters");
+const communityAllButton = $("#community-filter-all");
+const communityContributedButton = $("#community-filter-contributed");
 const yourPlaylistsSection = $("#your-playlists-section");
 const homeStatus = $("#home-status");
 const showCreatePlaylist = $("#show-create-playlist");
@@ -196,6 +199,7 @@ const state = {
   profile: null,
   memberships: [],
   communityPlaylists: [],
+  showContributedOnly: false,
   activePlaylist: null,
   activeMembers: [],
   authMode: "signUp",
@@ -220,9 +224,8 @@ let stopAccountPhoto = null;
 let feedPreviewRefreshTimer = 0;
 let themeBoundaryTimer = 0;
 const playlistMetadataUnsubscribers = new Map();
-const playlistSongTotalRequests = new Map();
-const playlistSongTotals = new Map();
-const playlistArtworkPreviews = new Map();
+const playlistSummaryRequests = new Map();
+const playlistSummaries = new Map();
 const playlistOwnerNameRequests = new Map();
 const playlistAvatars = new Map();
 
@@ -763,12 +766,15 @@ shareForm.addEventListener("submit", async (event) => {
     return;
   }
 
+  const playlistId = state.activePlaylist.id;
+  const senderUid = state.user.uid;
   const senderName = cleanText(state.profile.displayName, 40) || "someone";
+  const tracks = [...state.selectedTracks];
   const note = cleanText(noteInput.value, 280);
   shareButton.disabled = true;
   shareStatus.textContent = "Uploading…";
   try {
-    await Promise.all(state.selectedTracks.map(async (track) => {
+    await Promise.all(tracks.map(async (track) => {
       const [previewUrl, appleUrl] = await Promise.all([
         refreshDeezerPreview(track),
         resolveAppleMusicUrl(track),
@@ -776,16 +782,20 @@ shareForm.addEventListener("submit", async (event) => {
       if (previewUrl) track.previewUrl = previewUrl;
       if (appleUrl) track.appleUrl = appleUrl;
     }));
-    await addDoc(collection(db, "sharedPlaylists", state.activePlaylist.id, "shares"), {
-      tracks: state.selectedTracks,
+    if (state.user?.uid !== senderUid) return;
+    const share = await addDoc(collection(db, "sharedPlaylists", playlistId, "shares"), {
+      tracks,
       senderName,
       note,
-      senderUid: state.user.uid,
+      senderUid,
       createdAt: serverTimestamp(),
     });
+    if (state.user?.uid !== senderUid) return;
+    if (state.activePlaylist?.id !== playlistId || !state.shares.some((item) => item.id === share.id)) {
+      loadPlaylistSummary(playlistId, true);
+    }
+    if (state.activePlaylist?.id !== playlistId) return;
     if (state.currentPlaybackKey?.startsWith("draft:")) stopPlayback();
-    playlistSongTotals.delete(state.activePlaylist.id);
-    playlistArtworkPreviews.delete(state.activePlaylist.id);
     noteInput.value = "";
     state.selectedTracks = [];
     clearSearchQuery();
@@ -961,11 +971,15 @@ async function deleteShare(share, button) {
   if (!state.user || !state.activePlaylist) return;
   if (!canDeleteShare(share)) return;
 
+  const playlistId = state.activePlaylist.id;
+  const userId = state.user.uid;
   button.disabled = true;
   try {
-    await deleteDoc(doc(db, "sharedPlaylists", state.activePlaylist.id, "shares", share.id));
-    playlistSongTotals.delete(state.activePlaylist.id);
-    playlistArtworkPreviews.delete(state.activePlaylist.id);
+    await deleteDoc(doc(db, "sharedPlaylists", playlistId, "shares", share.id));
+    if (state.user?.uid !== userId) return;
+    if (state.activePlaylist?.id !== playlistId || state.shares.some((item) => item.id === share.id)) {
+      loadPlaylistSummary(playlistId, true);
+    }
   } catch (error) {
     button.disabled = false;
     toast("Couldn’t delete that. Try again.", "error");
@@ -1572,9 +1586,7 @@ function membershipWithKnownVisibility(membership, previousMembership = null) {
   const publicPlaylist = knownPublicPlaylist(membership.id);
   return {
     ...membership,
-    visibility: publicPlaylist
-      ? "public"
-      : playlistVisibility(membership.visibility || previousMembership?.visibility),
+    visibility: publicPlaylist ? "public" : membership.visibility || previousMembership?.visibility,
   };
 }
 
@@ -1640,30 +1652,41 @@ function playlistCardDate(value) {
 }
 
 function songTotalLabel(playlistId) {
-  const total = playlistSongTotals.get(playlistId);
+  const total = playlistSummaries.get(playlistId)?.songCount;
   if (!Number.isFinite(total)) return "… songs";
   return `${total} ${total === 1 ? "song" : "songs"}`;
 }
 
-function loadPlaylistSongTotal(playlistId) {
-  if (!playlistId || playlistSongTotals.has(playlistId) || playlistSongTotalRequests.has(playlistId)) return;
+function updatePlaylistSummary(playlistId, shares) {
+  let songCount = 0;
+  let contributed = false;
+  const artwork = [];
+  for (const share of shares) {
+    const tracks = tracksFromShare(share);
+    songCount += tracks.length;
+    if (artwork.length < 4) artwork.push(...tracks.slice(0, 4 - artwork.length));
+    if (tracks.length && state.user && share.senderUid === state.user.uid) contributed = true;
+  }
+  playlistSummaries.set(playlistId, { songCount, artwork, contributed });
+}
+
+function loadPlaylistSummary(playlistId, refresh = false) {
+  if (!refresh && (playlistSummaries.has(playlistId) || playlistSummaryRequests.has(playlistId))) return;
   const sharesQuery = query(
     collection(db, "sharedPlaylists", playlistId, "shares"),
     orderBy("createdAt", "desc")
   );
   const request = getDocs(sharesQuery)
     .then((snapshot) => {
-      if (playlistSongTotalRequests.get(playlistId) !== request) return;
-      const tracks = playlistTracks(snapshot.docs.map((document) => document.data()));
-      playlistSongTotals.set(playlistId, tracks.length);
-      playlistArtworkPreviews.set(playlistId, tracks.slice(0, 4));
+      if (playlistSummaryRequests.get(playlistId) !== request) return;
+      updatePlaylistSummary(playlistId, snapshot.docs.map((document) => document.data()));
       renderHome();
     })
     .catch((error) => console.error(error))
     .finally(() => {
-      if (playlistSongTotalRequests.get(playlistId) === request) playlistSongTotalRequests.delete(playlistId);
+      if (playlistSummaryRequests.get(playlistId) === request) playlistSummaryRequests.delete(playlistId);
     });
-  playlistSongTotalRequests.set(playlistId, request);
+  playlistSummaryRequests.set(playlistId, request);
 }
 
 function loadLegacyPlaylistOwnerName(playlistId, ownerUid) {
@@ -1727,8 +1750,8 @@ function syncMembershipMetadataSubscriptions() {
     const unsubscribe = onSnapshot(playlistRef, (snapshot) => {
       if (!snapshot.exists()) {
         state.memberships = state.memberships.filter((item) => item.id !== membership.id);
-        playlistSongTotals.delete(membership.id);
-        playlistArtworkPreviews.delete(membership.id);
+        playlistSummaries.delete(membership.id);
+        playlistSummaryRequests.delete(membership.id);
         renderHome();
         return;
       }
@@ -1763,14 +1786,13 @@ function renderPlaylistCard(playlist, { community = false } = {}) {
     metadata
   );
   item.append(
-    createArtworkGrid(playlistArtworkPreviews.get(playlist.id) || [], "playlist-card-artwork", "playlist-card-artwork-tile"),
+    createArtworkGrid(playlistSummaries.get(playlist.id)?.artwork || [], "playlist-card-artwork", "playlist-card-artwork-tile"),
     copy
   );
   item.addEventListener("click", () => {
     const membership = membershipForPlaylist(playlist.id);
     enterPlaylist(membership || playlist);
   });
-  loadPlaylistSongTotal(playlist.id);
   return item;
 }
 
@@ -1788,9 +1810,26 @@ function renderPlaylistGroup(target, playlists, emptyText, options) {
 function renderHome() {
   homeStatus.textContent = "";
   updateAccountLabels();
-  renderPlaylistGroup(yourPlaylistList, state.memberships, "Nothing here yet.", {});
-  renderPlaylistGroup(communityPlaylistList, state.communityPlaylists, "No public playlists yet.", { community: true });
+  const personal = state.memberships.filter((playlist) => playlist.visibility === "private");
+  const community = state.communityPlaylists;
+  for (const playlist of [...personal, ...community]) loadPlaylistSummary(playlist.id);
+  const contributed = community.filter((playlist) => playlistSummaries.get(playlist.id)?.contributed);
+  communityFilters.hidden = !state.user || !contributed.length;
+  if (communityFilters.hidden) state.showContributedOnly = false;
+  communityAllButton.setAttribute("aria-pressed", String(!state.showContributedOnly));
+  communityContributedButton.setAttribute("aria-pressed", String(state.showContributedOnly));
+  renderPlaylistGroup(yourPlaylistList, personal, "Nothing here yet.", {});
+  renderPlaylistGroup(communityPlaylistList, state.showContributedOnly ? contributed : community, "No public playlists yet.", { community: true });
 }
+
+communityAllButton.addEventListener("click", () => {
+  state.showContributedOnly = false;
+  renderHome();
+});
+communityContributedButton.addEventListener("click", () => {
+  state.showContributedOnly = true;
+  renderHome();
+});
 
 function startMembershipListener() {
   if (!state.user) return;
@@ -2039,9 +2078,8 @@ function subscribeToPlaylistShares(shareToReveal = "") {
     // songs into the newly active playlist.
     if (generation !== state.feedGeneration) return;
     state.shares = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
-    const tracks = playlistTracks(state.shares);
-    playlistSongTotals.set(playlistId, tracks.length);
-    playlistArtworkPreviews.set(playlistId, tracks.slice(0, 4));
+    playlistSummaryRequests.delete(playlistId);
+    updatePlaylistSummary(playlistId, state.shares);
     renderPlaylistMastheadArtwork();
     renderPlaylistDetails();
     renderFeed();
@@ -2358,7 +2396,7 @@ async function joinSharedPlaylist(code) {
   if (!playlistId || !playlistName) throw new Error("That code doesn’t look right.");
 
   // Public playlists are readable before joining. Hydrating one here keeps its
-  // visibility correct on the very first render of Your playlists; private
+  // visibility correct on the very first home render; private
   // playlists deliberately fall back to the code-only path until membership exists.
   const playlist = { id: playlistId, playlistName, inviteCode: code };
   try {
@@ -2705,8 +2743,8 @@ async function deleteActivePlaylist() {
     await batch.commit();
 
     state.memberships = state.memberships.filter((membership) => membership.id !== playlist.id);
-    playlistSongTotals.delete(playlist.id);
-    playlistArtworkPreviews.delete(playlist.id);
+    playlistSummaries.delete(playlist.id);
+    playlistSummaryRequests.delete(playlist.id);
     syncMembershipMetadataSubscriptions();
     backToHome();
   } catch (error) {
@@ -2759,13 +2797,13 @@ async function activateUser(user) {
   state.activePlaylist = null;
   state.shares = [];
   state.memberships = [];
-  playlistSongTotals.clear();
-  playlistArtworkPreviews.clear();
-  playlistSongTotalRequests.clear();
+  state.showContributedOnly = false;
+  playlistSummaries.clear();
+  playlistSummaryRequests.clear();
   playlistOwnerNameRequests.clear();
   state.user = user || null;
   state.profile = null;
-  updateAccountLabels();
+  renderHome();
 
   if (!user) {
     // Clear the previous account's screen before resolving a shared link.

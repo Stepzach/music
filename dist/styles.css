@@ -1270,6 +1270,33 @@ html[data-theme="dark"] .play-button { color: #151515; }
   font-weight: 500;
 }
 
+.community-playlists-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+#community-playlist-filters { display: flex; gap: 6px; }
+
+.community-filter {
+  min-height: 30px;
+  padding: 3px 12px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.community-filter[aria-pressed="true"],
+.community-filter[aria-pressed="true"]:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.community-filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
 .playlist-list {
   display: grid;
   gap: 8px;
