@@ -955,7 +955,10 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
 .remove-song::before { transform: translate(-50%, -50%) rotate(45deg); }
 .remove-song::after { transform: translate(-50%, -50%) rotate(-45deg); }
 
-.share-form { margin: 13px var(--composer-inset) 0; }
+.share-form {
+  margin: 13px var(--banner-inset) 0;
+  padding-bottom: calc(var(--banner-inset) - var(--composer-inset));
+}
 
 #share-status:empty { display: none; }
 
@@ -2628,7 +2631,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 
 .account-sign-out {
   width: 100%;
-  margin-top: 9px;
+  margin-top: 16px;
 }
 
 @media (max-width: 640px) {
