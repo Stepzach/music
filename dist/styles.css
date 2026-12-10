@@ -1278,9 +1278,32 @@ html[data-theme="dark"] .play-button { color: #151515; }
   gap: 8px 12px;
 }
 
-#community-playlist-filters { display: flex; gap: 6px; }
+#community-playlist-filters {
+  display: grid;
+  grid-template-columns: 30px auto;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.community-filter-clear {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: var(--muted);
+  font: 20px/1 sans-serif;
+  cursor: pointer;
+}
+
+.community-filter-clear:hover { color: var(--ink); }
 
 .community-filter {
+  grid-area: 1 / 2;
   min-height: 30px;
   padding: 3px 12px;
   color: var(--muted);
@@ -1291,12 +1314,13 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .community-filter[aria-pressed="true"],
 .community-filter[aria-pressed="true"]:hover {
-  border-color: var(--quiet-control-border);
+  border-color: var(--ink);
   background: var(--control);
   color: #000;
 }
 
 html[data-theme="dark"] .community-filter[aria-pressed="true"] {
+  border-color: var(--quiet-control-border);
   background: var(--surface);
   color: var(--ink);
 }
@@ -1307,7 +1331,8 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   .community-filter[aria-pressed="true"] { border: 2px solid Highlight; }
 }
 
-.community-filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.community-filter:focus-visible,
+.community-filter-clear:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .playlist-list {
   display: grid;

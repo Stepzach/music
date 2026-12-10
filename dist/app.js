@@ -98,7 +98,7 @@ const accountChoosePicture = $("#account-choose-picture");
 const yourPlaylistList = $("#your-playlist-list");
 const communityPlaylistList = $("#community-playlist-list");
 const communityFilters = $("#community-playlist-filters");
-const communityAllButton = $("#community-filter-all");
+const communityClearButton = $("#community-filter-clear");
 const communityContributedButton = $("#community-filter-contributed");
 const yourPlaylistsSection = $("#your-playlists-section");
 const homeStatus = $("#home-status");
@@ -1816,15 +1816,16 @@ function renderHome() {
   const contributed = community.filter((playlist) => playlistSummaries.get(playlist.id)?.contributed);
   communityFilters.hidden = !state.user || !contributed.length;
   if (communityFilters.hidden) state.showContributedOnly = false;
-  communityAllButton.setAttribute("aria-pressed", String(!state.showContributedOnly));
+  communityClearButton.hidden = !state.showContributedOnly;
   communityContributedButton.setAttribute("aria-pressed", String(state.showContributedOnly));
   renderPlaylistGroup(yourPlaylistList, personal, "Nothing here yet.", {});
   renderPlaylistGroup(communityPlaylistList, state.showContributedOnly ? contributed : community, "No public playlists yet.", { community: true });
 }
 
-communityAllButton.addEventListener("click", () => {
+communityClearButton.addEventListener("click", () => {
   state.showContributedOnly = false;
   renderHome();
+  communityContributedButton.focus({ preventScroll: true });
 });
 communityContributedButton.addEventListener("click", () => {
   state.showContributedOnly = true;
