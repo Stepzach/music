@@ -1283,6 +1283,7 @@ html[data-theme="dark"] .play-button { color: #151515; }
 .community-filter {
   min-height: 30px;
   padding: 3px 12px;
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.2;
   text-decoration: none;
@@ -1290,9 +1291,20 @@ html[data-theme="dark"] .play-button { color: #151515; }
 
 .community-filter[aria-pressed="true"],
 .community-filter[aria-pressed="true"]:hover {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--quiet-control-border);
+  background: var(--control);
+  color: #000;
+}
+
+html[data-theme="dark"] .community-filter[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c; }
+
+@media (forced-colors: active) {
+  .community-filter[aria-pressed="true"] { border: 2px solid Highlight; }
 }
 
 .community-filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
