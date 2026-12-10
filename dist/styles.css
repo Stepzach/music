@@ -16,6 +16,7 @@
   --muted: #686863;
   --line: #e7e6df;
   --tint: #f5f5f3;
+  --like-red: #bc2037;
   --violet: #7560d8;
   --surface: #fff;
   --placeholder: #94938e;
@@ -42,6 +43,7 @@ html[data-theme="dark"] {
   --muted: #b8b4b0;
   --line: #37373c;
   --tint: #202024;
+  --like-red: #ff737b;
   --violet: #aa95ff;
   --surface: #1b1b20;
   --control: #34343a;
@@ -228,8 +230,6 @@ html[data-theme="dark"] #disco-floor {
   text-decoration: underline;
   text-underline-offset: .15em;
 }
-.floor-credit a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-
 @media (max-width: 840px) {
   .wide-floor-pair { display: none; }
   .floor-credit {
@@ -241,7 +241,7 @@ button, input { font: inherit; }
 
 button { color: inherit; }
 
-button, a, input { -webkit-tap-highlight-color: transparent; }
+html { -webkit-tap-highlight-color: transparent; }
 
 a { color: inherit; }
 
@@ -986,7 +986,6 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
 
 .share-fields input:focus {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(21,21,21,.06);
 }
 
 .share-button {
@@ -1065,7 +1064,8 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   line-height: 16px;
 }
 
-.share-meta:has(.share-author, .share-time, :focus-visible) {
+.share-meta:has(.share-author, .share-time),
+.keyboard-navigation .share-meta:has(:focus-visible) {
   margin-bottom: 4px;
 }
 
@@ -1080,7 +1080,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   max-width: calc(100% - var(--action-space));
 }
 
-.share-actions-toggle:not(:focus-visible) {
+.share-actions-toggle:not(.keyboard-navigation :focus-visible) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1091,7 +1091,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   white-space: nowrap;
 }
 
-.share-actions-toggle:focus-visible {
+.keyboard-navigation .share-actions-toggle:focus-visible {
   border: 0;
   border-radius: 3px;
   padding: 2px 5px;
@@ -1156,12 +1156,13 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 }
 
 .message-bubble.has-likes,
-.message-bubble:has(> .message-like:focus-visible) {
+.keyboard-navigation .message-bubble:has(> .message-like:focus-visible) {
   margin-bottom: var(--like-overhang);
   min-width: min(100%, var(--like-width, 42px));
 }
 
-.feed-item:has(.has-tail.has-likes, .has-tail > .message-like:focus-visible) > .avatar {
+.feed-item:has(.has-tail.has-likes) > .avatar,
+.keyboard-navigation .feed-item:has(.has-tail > .message-like:focus-visible) > .avatar {
   margin-bottom: var(--like-overhang);
 }
 
@@ -1185,13 +1186,25 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   cursor: pointer;
 }
 
-.message-bubble:not(.has-likes) > .message-like:not(:focus-visible) {
+.message-bubble:not(.has-likes) > .message-like:not(.keyboard-navigation :focus-visible) {
   opacity: 0;
   pointer-events: none;
 }
 
-.like-heart { line-height: 1; font-size: 17px; }
-.like-heart::before { content: "❤️"; }
+.like-heart {
+  --heart-size: 15px;
+  display: block;
+  flex: none;
+  width: var(--heart-size);
+  height: var(--heart-size);
+  background-color: var(--like-red);
+  -webkit-mask: url("./assets/like-heart.svg") center / contain no-repeat;
+  mask: url("./assets/like-heart.svg") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .like-heart { forced-color-adjust: none; background-color: ButtonText; }
+}
 .message-like .avatar { --avatar-size: 19px; }
 .like-count { font-size: 13px; font-weight: 600; }
 
@@ -1414,9 +1427,20 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   to { opacity: 1; transform: translateY(0); }
 }
 
-:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
+/* A lower edge marks keyboard focus without drawing a ring around controls. */
+:focus { outline: none; }
+:root.keyboard-navigation :is(a, button, input:not([type="radio"]), select, textarea, [tabindex="0"]):focus-visible,
+.keyboard-navigation .visibility-choice label:has(input:focus-visible),
+.keyboard-navigation .appearance-choice input:focus-visible + img {
+  box-shadow: 0 3px 0 currentColor;
+}
+
+@media (forced-colors: active) {
+  :root.keyboard-navigation :focus-visible,
+  .keyboard-navigation .appearance-choice input:focus-visible + img {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1495,7 +1519,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .inline-form input:focus,
 .playlist-share-fields input:focus {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(21,21,21,.06);
 }
 
 .auth-dialog .share-button,
@@ -1550,12 +1573,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   font-size: 16px;
 }
 
-.auth-switch:focus-visible,
-.auth-forgot-password:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
-}
-
 .google-auth-option {
   display: grid;
   gap: 10px;
@@ -1594,7 +1611,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 
 .google-auth-button:hover:not(:disabled) { border-color: var(--muted); background: var(--quiet-control-hover); }
 .google-auth-button:disabled { opacity: .55; cursor: wait; }
-.google-auth-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 .account-control,
 .playlist-topbar {
@@ -1684,9 +1700,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 @media (forced-colors: active) {
   .community-filter[aria-pressed="true"] { border: 2px solid Highlight; }
 }
-
-.community-filter:focus-visible,
-.community-filter-clear:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .playlist-list {
   display: grid;
@@ -1817,11 +1830,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   align-items: center;
   justify-content: center;
   gap: 6px;
-}
-
-.home-discovery button:focus-visible,
-.composer .playlist-action:focus-visible {
-  outline-color: var(--banner-ink);
 }
 
 .inline-form {
@@ -2019,11 +2027,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   border-color: #454542;
   background: #454542;
   box-shadow: inset 0 0 0 3px var(--quiet-control);
-}
-
-.visibility-choice input:focus-visible {
-  outline: 2px solid #151515;
-  outline-offset: 2px;
 }
 
 .visibility-choice label > .visibility-option-copy {
@@ -2342,11 +2345,10 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
 }
 
 .own-like-row:hover { background: color-mix(in srgb, var(--line) 65%, var(--tint)); }
-.own-like-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #own-like-avatar { display: grid; --avatar-size: 38px; }
 .own-like-copy { display: grid; gap: 3px; font-size: 14px; color: var(--muted); }
 .own-like-copy strong { font-size: 17px; color: var(--ink); overflow-wrap: anywhere; }
-.own-like-row .like-heart { font-size: 21px; }
+.own-like-row .like-heart { --heart-size: 18px; }
 
 .dialog-close {
   display: grid;
@@ -2368,8 +2370,6 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
   -webkit-tap-highlight-color: transparent;
 }
 
-.dialog-close:focus { outline: 0; box-shadow: none; }
-.dialog-close:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
 .dialog-close:hover { color: var(--ink); }
 .dialog-close:active { transform: scale(.9); }
 .dialog-close i { pointer-events: none; }
@@ -2465,12 +2465,10 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
 .settings-form input:focus,
 .account-form input:focus {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(21,21,21,.06);
 }
 
 .settings-form .share-button { width: 100%; }
 
-#playlist-settings-title:focus { outline: none; }
 #playlist-appearance { display: grid; gap: 12px; }
 
 .appearance-preview {
@@ -2569,9 +2567,6 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
   background: hsl(var(--chosen-hue) 78% 76%);
   box-shadow: 0 0 0 1px #514557;
 }
-.appearance-colors input[type="range"]:focus-visible,
-.appearance-choice input:focus-visible + img { outline: 2px solid var(--ink); outline-offset: 2px; }
-
 .appearance-dancers { min-width: 0; margin: 0; padding: 0; border: 0; }
 .appearance-dancers select {
   max-width: 100%;
@@ -2795,8 +2790,4 @@ html:has(#playlist-settings-dialog[open]) #delete-playlist-dialog::backdrop {
   .invite-people .invite-symbol { font-size: 16px; }
 
   .popup-dialog::backdrop { background: rgba(0, 0, 0, .48); }
-}
-
-@media (hover: none) and (pointer: coarse) {
-  .dialog-close:focus-visible { outline: 0; box-shadow: none; }
 }

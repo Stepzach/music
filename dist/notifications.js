@@ -155,7 +155,7 @@ async function saveSubscription(session, subscription, id) {
   await cache.put(ownerUrl, new Response(JSON.stringify({ uid: session.uid, id })));
 }
 
-const onMessage = "When someone shares a new song";
+const onMessage = "New songs in private playlists and likes on your songs and notes.";
 
 function reportError(session) {
   if (!isCurrent(session)) return;
@@ -220,7 +220,7 @@ async function prepare(session) {
     return;
   }
   if (owner || subscription) await forgetDevice(owner, registration);
-  display(session, "enable", "Get alerts for new songs in your private playlists.");
+  display(session, "enable", "Get alerts for new songs in private playlists and likes on your songs and notes.");
 }
 
 function run(session, operation) {

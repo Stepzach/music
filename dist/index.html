@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-reaction-taps" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-like-alerts" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -423,7 +423,7 @@
           <h2 id="push-invitation-title">Enable notifications?</h2>
           <button id="close-push-invitation" class="dialog-close" type="button" aria-label="Close notification invitation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <p id="push-invitation-copy" class="confirmation-copy" aria-live="polite">Get an alert when someone adds a song to one of your private playlists.</p>
+        <p id="push-invitation-copy" class="confirmation-copy" aria-live="polite">Get an alert when someone adds a song to a private playlist you’re in or likes one of your songs or notes.</p>
         <div class="confirmation-actions">
           <button id="push-invitation-dismiss" class="quiet-button" type="button">Not now</button>
           <button id="push-invitation-enable" class="share-button" type="button">Enable notifications</button>
@@ -495,6 +495,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-reaction-taps"></script>
+    <script type="module" src="./app.js?v=20261210-like-alerts"></script>
   </body>
 </html>

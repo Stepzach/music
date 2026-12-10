@@ -121,7 +121,7 @@ exports.sharePreview = onRequest(
   }
 );
 
-function validAvatarDocumentId(value) {
+function validDocumentId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 128 &&
     !/[\/\u0000-\u001f\u007f]/.test(value) && value !== "." && value !== ".." &&
     !/^__.*__$/.test(value);
@@ -154,7 +154,7 @@ exports.publicPlaylistAvatar = onRequest({
     return;
   }
   const { playlistId, shareId } = request.query;
-  if (!validAvatarDocumentId(playlistId) || (shareId !== undefined && !validAvatarDocumentId(shareId))) {
+  if (!validDocumentId(playlistId) || (shareId !== undefined && !validDocumentId(shareId))) {
     response.status(400).json({ error: "Invalid playlist or share ID." });
     return;
   }
@@ -172,7 +172,7 @@ exports.publicPlaylistAvatar = onRequest({
         if (!share.exists) return null;
         uid = share.get("senderUid");
       }
-      if (!validAvatarDocumentId(uid)) return { photoURL: null };
+      if (!validDocumentId(uid)) return { photoURL: null };
       const avatar = await transaction.get(db.collection("avatars").doc(uid));
       return { photoURL: publicPhotoURL(avatar.get("photoURL")) };
     }, { readOnly: true });
@@ -248,13 +248,19 @@ function validSubscription(device) {
 // device. An individual provider failure can be retried without resending the
 // successful devices. Topic and notification tag also cover a crash after the
 // provider accepts a message and before the receipt is saved.
-async function claimDevice(db, deviceRef, memberRef, eventKey, createdAt) {
+async function claimDevice(db, deviceRef, memberRef, eventKey, createdAt, allowPublicReader) {
   const ledger = db.collection("_playlistPushDeliveries").doc(deviceRef.id);
   return db.runTransaction(async (tx) => {
     const [device, member, receipts] = await tx.getAll(deviceRef, memberRef, ledger);
-    if (!device.exists || !member.exists || member.get("userId") !== member.id ||
-        member.get("joinedAt")?.toMillis() > createdAt ||
-        device.createTime.toMillis() > createdAt || !validSubscription(device)) return null;
+    if (!device.exists || device.createTime.toMillis() > createdAt || !validSubscription(device)) return null;
+    const wasMember = member.exists && member.get("userId") === member.id &&
+      member.get("joinedAt")?.toMillis() <= createdAt;
+    if (!wasMember) {
+      if (!allowPublicReader) return null;
+      // Authors can still see and receive reactions to their public shares after leaving.
+      const playlist = await tx.get(memberRef.parent.parent);
+      if (!playlist.exists || playlist.get("visibility") !== "public" || playlist.createTime.toMillis() > createdAt) return null;
+    }
     const now = Date.now();
     const entries = receipts.data()?.entries || {};
     const entry = entries[eventKey];
@@ -268,8 +274,8 @@ async function claimDevice(db, deviceRef, memberRef, eventKey, createdAt) {
   });
 }
 
-async function deliverToDevice(db, deviceRef, memberRef, eventKey, createdAt, payload, vapidDetails) {
-  const claim = await claimDevice(db, deviceRef, memberRef, eventKey, createdAt);
+async function deliverToDevice(db, deviceRef, memberRef, eventKey, createdAt, payload, vapidDetails, allowPublicReader) {
+  const claim = await claimDevice(db, deviceRef, memberRef, eventKey, createdAt, allowPublicReader);
   if (!claim) return;
   const { device, ledger } = claim;
   const entryPath = `entries.${eventKey}`;
@@ -305,6 +311,18 @@ async function forEachBatch(items, fn) {
     firstError ||= results.find((result) => result.status === "rejected")?.reason;
   }
   if (firstError) throw firstError;
+}
+
+async function notifyRecipient(memberRef, eventKey, createdAt, message, allowPublicReader = false) {
+  const db = memberRef.firestore;
+  const devices = await db.collection("profiles").doc(memberRef.id).collection("pushSubscriptions").get();
+  const enrolled = devices.docs.filter(validSubscription);
+  if (!enrolled.length) return;
+  const { publicKey, privateKey } = await getPushKeys();
+  const vapid = { subject: APP_URL, publicKey, privateKey };
+  const payload = JSON.stringify({ ...message, recipientUid: memberRef.id });
+  await forEachBatch(enrolled, device =>
+    deliverToDevice(db, device.ref, memberRef, eventKey, createdAt, payload, vapid, allowPublicReader));
 }
 
 // Firestore doesn't cascade deletes. Share and playlist events may overlap,
@@ -374,14 +392,44 @@ exports.notifyPrivatePlaylistShare = onDocumentCreated({
   const recipients = members.docs.filter((member) => member.id !== senderUid &&
     member.get("userId") === member.id && member.get("joinedAt")?.toMillis() <= createdAt);
 
-  await forEachBatch(recipients, async (member) => {
-    const devices = await db.collection("profiles").doc(member.id).collection("pushSubscriptions").get();
-    const enrolled = devices.docs.filter(validSubscription);
-    if (!enrolled.length) return;
-    const { publicKey, privateKey } = await getPushKeys();
-    const vapid = { subject: APP_URL, publicKey, privateKey };
-    const payload = JSON.stringify({ title, body, playlistId, shareId, recipientUid: member.id });
-    await forEachBatch(enrolled, device =>
-      deliverToDevice(db, device.ref, member.ref, eventKey, createdAt, payload, vapid));
-  });
+  await forEachBatch(recipients, member =>
+    notifyRecipient(member.ref, eventKey, createdAt, { title, body, playlistId, shareId }));
+});
+
+exports.notifyPlaylistMessageLike = onDocumentCreated({
+  document: "sharedPlaylists/{playlistId}/likes/{likeId}",
+  region: "europe-west1",
+  retry: true,
+  timeoutSeconds: 300,
+  maxInstances: 5,
+}, async (event) => {
+  const snapshot = event.data;
+  if (!snapshot) return;
+  const createdAt = snapshot.createTime.toMillis();
+  if (Date.now() >= createdAt + DELIVERY_WINDOW_MS) return;
+  const { shareId, bubbleKey, uid, displayName } = snapshot.data();
+  const name = cleanText(displayName, 40);
+  if (!validDocumentId(shareId) || !validDocumentId(uid) || !name ||
+      (bubbleKey !== "note" && !/^([0-9]|1[01])$/.test(bubbleKey)) ||
+      snapshot.id !== `${shareId}~${bubbleKey}~${uid}`) return;
+
+  const playlistRef = snapshot.ref.parent.parent;
+  const [playlist, share, like] = await playlistRef.firestore.getAll(
+    playlistRef, playlistRef.collection("shares").doc(shareId), snapshot.ref);
+  // Skip unlikes and delayed events for earlier versions of this message or reaction.
+  if (!playlist.exists || !share.exists || !like.exists || !like.createTime.isEqual(snapshot.createTime) ||
+      playlist.createTime > snapshot.createTime || share.createTime > snapshot.createTime) return;
+  const { senderUid, tracks, track, note } = share.data();
+  if (!validDocumentId(senderUid) || senderUid === uid) return;
+  const isNote = bubbleKey === "note";
+  const songs = Array.isArray(tracks) && tracks.length ? tracks : [track];
+  const subject = isNote ? cleanText(note, 280) : cleanText(songs[Number(bubbleKey)]?.title, 120);
+  if (!subject) return;
+  const eventKey = digest(`like:${event.id}`);
+  const author = playlistRef.collection("members").doc(senderUid);
+  await notifyRecipient(author, eventKey, createdAt, {
+    title: cleanText(playlist.get("name"), 60) || SITE_TITLE,
+    body: isNote ? `${name} liked your note “${subject}”` : `${name} liked “${subject}”`,
+    playlistId: playlistRef.id, shareId, bubbleKey, reactionId: eventKey,
+  }, playlist.get("visibility") === "public");
 });

@@ -32,13 +32,24 @@ import {
   offerInstalledPlaylistNotifications,
   refreshPlaylistNotifications,
   setPlaylistNotificationAccount,
-} from "./notifications.js?v=20261210-bottom-sheets";
+} from "./notifications.js?v=20261210-like-alerts";
 
 import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
 import { createAvatar, safeAvatarURL } from "./avatars.js";
 import { watchPlaylistLikes } from "./likes.js?v=20261210-reaction-taps";
 
 const $ = (selector) => document.querySelector(selector);
+
+// Sheets and route changes move focus for everyone. Show navigation cues
+// when someone is using the keyboard, including on touch-capable devices.
+document.addEventListener("keydown", event => {
+  if (event.key === "Tab" || event.key.startsWith("Arrow")) {
+    document.documentElement.classList.add("keyboard-navigation");
+  }
+}, true);
+document.addEventListener("pointerdown", () => {
+  document.documentElement.classList.remove("keyboard-navigation");
+}, { capture: true, passive: true });
 
 const audio = $("#preview-audio");
 const searchInput = $("#song-search");
@@ -2376,7 +2387,7 @@ function subscribeToActivePlaylist() {
   }, (error) => console.error(error));
 }
 
-function subscribeToPlaylistShares(shareToReveal = "", motion = null) {
+function subscribeToPlaylistShares(notificationTarget = null, motion = null) {
   clearFeedSubscription();
   if (!state.activePlaylist) return;
   const generation = state.feedGeneration;
@@ -2395,29 +2406,32 @@ function subscribeToPlaylistShares(shareToReveal = "", motion = null) {
     // An empty local cache can precede a populated feed on a first visit.
     // Listen for the server confirmation too, including a genuinely empty playlist.
     if (waitingForFirstSongs && !snapshot.docs.length && snapshot.metadata.fromCache && navigator.onLine) return;
-    if (!waitingForFirstSongs && !shareToReveal && snapshot.docChanges().length === 0) return;
+    if (!waitingForFirstSongs && !notificationTarget && snapshot.docChanges().length === 0) return;
     waitingForFirstSongs = false;
     state.shares = snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
     playlistSummaryRequests.delete(playlistId);
     updatePlaylistSummary(playlistId, state.shares);
     renderPlaylistDetails();
     renderFeed();
-    const visible = revealNavigation(motion, !shareToReveal);
-    if (shareToReveal) {
-      const article = document.getElementById(`share-${shareToReveal}`);
-      if (article) {
+    const visible = revealNavigation(motion, !notificationTarget);
+    if (notificationTarget) {
+      const { shareId, bubbleKey } = notificationTarget;
+      const articleId = `share-${shareId}`;
+      if (document.getElementById(articleId)) {
         // A cached snapshot can arrive before the feed becomes visible on a direct link.
         const ready = !motion && state.initialRouteLoading ? initialReveal : visible;
         ready.then(() => requestAnimationFrame(() => {
           if (generation !== state.feedGeneration || (navigationMotion && navigationMotion !== motion)) return;
-          const target = document.getElementById(article.id);
-          target?.scrollIntoView({ block: "center" });
-          target?.querySelector(".play-button")?.focus({ preventScroll: true });
+          const article = document.getElementById(articleId);
+          if (!article) return;
+          const bubble = bubbleKey && article.querySelector(`.message-bubble[data-bubble-key="${bubbleKey}"]`);
+          (bubble || article).scrollIntoView({ block: "center" });
+          if (!bubbleKey) article.querySelector(".play-button")?.focus({ preventScroll: true });
         }));
-        shareToReveal = "";
+        notificationTarget = null;
       } else if (!snapshot.metadata.fromCache) {
         toast("That song is no longer in this playlist.");
-        shareToReveal = "";
+        notificationTarget = null;
       }
     }
     refreshFeedPreviews();
@@ -2431,7 +2445,7 @@ function subscribeToPlaylistShares(shareToReveal = "", motion = null) {
   });
 }
 
-async function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "", startedAt } = {}) {
+async function enterPlaylist(playlist, { updateRoute = true, notificationTarget = null, startedAt } = {}) {
   if (!playlist?.id || (!state.user && playlist.visibility !== "public")) return;
   const request = ++state.routeRequest;
   const membership = membershipForPlaylist(playlist.id);
@@ -2461,14 +2475,14 @@ async function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "",
   };
   renderMasthead();
   showView("playlist");
-  if (motion) motion.focusOnReveal = !shareToReveal;
+  if (motion) motion.focusOnReveal = !notificationTarget;
   renderPlaylistDetails();
   playlistLikes = watchPlaylistLikes(playlist.id, refreshMessageLikes, error => {
     console.error("Could not load playlist likes.", error);
     toast("Couldn’t load likes. Reopen the playlist to try again.", "error");
   });
   subscribeToActivePlaylist();
-  subscribeToPlaylistShares(shareToReveal, motion);
+  subscribeToPlaylistShares(notificationTarget, motion);
 }
 
 async function backToHome({ updateRoute = true, animate = true } = {}) {
@@ -2500,15 +2514,18 @@ function notificationRoute() {
   const playlistId = query.get("listenPlaylist");
   const shareId = query.get("listenShare");
   const validId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
-  return validId(playlistId) && validId(shareId) ? { playlistId, shareId } : null;
+  if (!validId(playlistId) || !validId(shareId)) return null;
+  const key = query.get("listenBubble");
+  return { playlistId, shareId, bubbleKey: /^(note|[0-9]|1[01])$/.test(key) ? key : null };
 }
+
+const notificationParams = ["listenPlaylist", "listenShare", "listenBubble"];
 
 function writePlaylistRoute(code, { replace = false } = {}) {
   if (!/^\d{4}$/.test(cleanText(code, 4))) return;
   const url = new URL(window.location.href);
-  if (playlistRouteCode() === code && !notificationRoute()) return;
-  url.searchParams.delete("listenPlaylist");
-  url.searchParams.delete("listenShare");
+  if (playlistRouteCode() === code && !notificationParams.some(key => url.searchParams.has(key))) return;
+  for (const key of notificationParams) url.searchParams.delete(key);
   url.searchParams.set("playlist", code);
   window.history[replace ? "replaceState" : "pushState"]({}, "", `${url.pathname}${url.search}${url.hash}`);
   currentRouteURL = window.location.href;
@@ -2517,10 +2534,9 @@ function writePlaylistRoute(code, { replace = false } = {}) {
 
 function clearPlaylistRoute({ replace = false } = {}) {
   const url = new URL(window.location.href);
-  if (!["playlist", "listenPlaylist", "listenShare"].some((key) => url.searchParams.has(key))) return;
-  url.searchParams.delete("playlist");
-  url.searchParams.delete("listenPlaylist");
-  url.searchParams.delete("listenShare");
+  const routeParams = ["playlist", ...notificationParams];
+  if (!routeParams.some(key => url.searchParams.has(key))) return;
+  for (const key of routeParams) url.searchParams.delete(key);
   window.history[replace ? "replaceState" : "pushState"]({}, "", `${url.pathname}${url.search}${url.hash}`);
   currentRouteURL = window.location.href;
   ogUrlMeta?.setAttribute("content", window.location.href);
@@ -2539,14 +2555,14 @@ async function openPlaylistFromRoute() {
   if (!code && !target) return;
   const request = ++state.routeRequest;
   const lookup = coverNavigation("Opening playlist…");
-  const routeOptions = { updateRoute: false, startedAt: lookup?.startedAt };
+  const routeOptions = { updateRoute: false, startedAt: lookup?.startedAt, notificationTarget: target };
   try {
     if (target) {
       const playlistRef = doc(db, "sharedPlaylists", target.playlistId);
       const member = state.user ? await getDoc(doc(playlistRef, "members", state.user.uid)) : null;
       if (request !== state.routeRequest) return;
       if (member?.exists()) {
-        return enterPlaylist({ ...member.data(), id: target.playlistId }, { ...routeOptions, shareToReveal: target.shareId });
+        return enterPlaylist({ ...member.data(), id: target.playlistId }, routeOptions);
       }
       const playlist = await getDoc(playlistRef).catch((error) => {
         if (error.code !== "permission-denied") throw error;
@@ -2554,7 +2570,7 @@ async function openPlaylistFromRoute() {
       });
       if (request !== state.routeRequest) return;
       if (playlist?.data()?.visibility === "public") {
-        return enterPlaylist(playlistDescriptor(playlist.id, playlist.data()), { ...routeOptions, shareToReveal: target.shareId });
+        return enterPlaylist(playlistDescriptor(playlist.id, playlist.data()), routeOptions);
       } else if (!state.user) {
         if (await backToHome({ updateRoute: false })) showAuth("signIn");
       } else {
