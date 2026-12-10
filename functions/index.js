@@ -1,7 +1,7 @@
 const { createHash, ECDH } = require("node:crypto");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { HttpsError, onCall, onRequest } = require("firebase-functions/v2/https");
 const webpush = require("web-push");
 
@@ -306,6 +306,40 @@ async function forEachBatch(items, fn) {
   }
   if (firstError) throw firstError;
 }
+
+// Firestore doesn't cascade deletes. Share and playlist events may overlap,
+// retry, or arrive after someone has re-created a document at the same path.
+async function cleanupDeletedLikes(event) {
+  if (!event.data) return;
+  const deletedRef = event.data.ref;
+  const { shareId } = event.params;
+  const playlistRef = shareId ? deletedRef.parent.parent : deletedRef;
+  const likes = playlistRef.collection("likes");
+  const matchingLikes = shareId ? likes.where("shareId", "==", shareId) : likes;
+  const pageSize = 100;
+  const query = matchingLikes.select().limit(pageSize);
+  let cursor = null;
+  do {
+    cursor = await deletedRef.firestore.runTransaction(async transaction => {
+      const [parent, page] = await Promise.all([
+        transaction.get(deletedRef),
+        transaction.get(cursor ? query.startAfter(cursor) : query),
+      ]);
+      for (const like of page.docs) {
+        if (!parent.exists || like.createTime < parent.createTime) transaction.delete(like.ref);
+      }
+      return page.size === pageSize ? page.docs[page.size - 1] : null;
+    });
+  } while (cursor);
+}
+
+const likeCleanupOptions = { region: "europe-west1", retry: true, timeoutSeconds: 300, maxInstances: 3 };
+exports.cleanupDeletedShareLikes = onDocumentDeleted({
+  ...likeCleanupOptions, document: "sharedPlaylists/{playlistId}/shares/{shareId}",
+}, cleanupDeletedLikes);
+exports.cleanupDeletedPlaylistLikes = onDocumentDeleted({
+  ...likeCleanupOptions, document: "sharedPlaylists/{playlistId}",
+}, cleanupDeletedLikes);
 
 exports.notifyPrivatePlaylistShare = onDocumentCreated({
   document: "sharedPlaylists/{playlistId}/shares/{shareId}",

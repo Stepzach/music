@@ -1022,6 +1022,7 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
   --bubble-secondary: #53535d;
   --avatar-size: 34px;
   --same-sender-gap: 4px;
+  --like-overhang: 18px;
   display: grid;
   grid-template-columns: var(--avatar-size) minmax(0, 1fr);
   grid-template-areas: ". meta" "avatar messages";
@@ -1077,7 +1078,6 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 
 .has-share-actions .message-bubble {
   max-width: calc(100% - var(--action-space));
-  cursor: pointer;
 }
 
 .share-actions-toggle:not(:focus-visible) {
@@ -1147,13 +1147,58 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  border-radius: 20px 20px 20px 9px;
+  border-radius: 20px;
   background: var(--bubble-fill);
   color: var(--bubble-text);
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-/* The curved point joins the lower corner facing the sender. */
-.message-bubble::before {
+.message-bubble.has-likes,
+.message-bubble:has(> .message-like:focus-visible) {
+  margin-bottom: var(--like-overhang);
+  min-width: min(100%, var(--like-width, 42px));
+}
+
+.feed-item:has(.has-tail.has-likes, .has-tail > .message-like:focus-visible) > .avatar {
+  margin-bottom: var(--like-overhang);
+}
+
+.message-like {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(0px - var(--like-overhang));
+  left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 1px 5px;
+  border: 2px solid var(--paper);
+  border-radius: 999px;
+  background: var(--bubble-fill);
+  color: var(--bubble-text);
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.message-bubble:not(.has-likes) > .message-like:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.like-heart { line-height: 1; font-size: 15px; }
+.like-heart::before { content: "❤️"; }
+.message-like .avatar { --avatar-size: 17px; }
+.like-count { font-size: 13px; font-weight: 600; }
+
+/* Only the bubble beside the sender's avatar has a pointed corner. */
+.is-incoming .message-bubble.has-tail { border-bottom-left-radius: 9px; }
+.is-outgoing .message-bubble.has-tail { border-bottom-right-radius: 9px; }
+
+.message-bubble.has-tail::before {
   position: absolute;
   left: -7px;
   bottom: 0;
@@ -1165,21 +1210,49 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   pointer-events: none;
 }
 
-.is-outgoing .message-bubble { border-radius: 20px 20px 9px 20px; }
-.is-outgoing .message-bubble::before { right: -7px; left: auto; transform: scaleX(-1); }
+.is-outgoing .message-bubble.has-tail::before { right: -7px; left: auto; transform: scaleX(-1); }
 
 .feed-track {
   --feed-cover-size: 48px;
   display: grid;
-  grid-template-columns: var(--feed-cover-size) minmax(0, 1fr);
+  grid-template-columns: 44px var(--feed-cover-size) minmax(0, 1fr);
   align-items: center;
-  gap: 0 11px;
-  padding: 8px 15px 8px 9px;
+  padding: 8px 15px 8px 2px;
 }
 
-.feed-track .artwork-preview {
+.feed-track > .cover {
   width: var(--feed-cover-size);
   height: var(--feed-cover-size);
+  border-radius: 12px;
+}
+
+.feed-track .track-copy { margin-left: 11px; }
+
+.feed-track .play-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bubble-text);
+  cursor: pointer;
+}
+
+.feed-track .play-button::before {
+  content: "";
+  width: 13px;
+  height: 15px;
+  background: currentColor;
+  clip-path: polygon(5% 0, 100% 50%, 5% 100%);
+}
+
+.feed-track .play-button[aria-pressed="true"]::before {
+  box-sizing: border-box;
+  background: transparent;
+  border-inline: 4px solid currentColor;
+  clip-path: none;
 }
 
 .track-copy h3 {
@@ -1344,17 +1417,11 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   .artwork-preview { width: 48px; height: 48px; }
   .feed-item { --avatar-size: 30px; }
   .share-meta { font-size: 11.5px; line-height: 15px; }
-  .feed-track { --feed-cover-size: 40px; padding-left: 8px; column-gap: 10px; }
+  .feed-track { --feed-cover-size: 40px; }
+  .feed-track .track-copy { margin-left: 9px; }
   .feed-track .track-copy h3 { font-size: 15px; line-height: 1.15; }
   .feed-track .track-copy p { margin-top: 2px; line-height: 1.15; }
 
-  /* The artwork sits 8px inside the 20px bubble curve (9px at the incoming tail). */
-  .feed-track .artwork-preview { border-radius: 12px; overflow: visible; }
-  .is-incoming .feed-track .artwork-preview { border-bottom-left-radius: 1px; }
-  .feed-track .cover { border-radius: inherit; }
-  .feed-track .artwork-play-icon { width: 28px; height: 28px; }
-  /* Keep a 44px play target around the smaller artwork. */
-  .feed-track .artwork-preview::after { position: absolute; inset: -2px; content: ""; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -41,6 +41,11 @@
 //   Members create shares. Anyone can read shares on public playlists.
 //   Shares on private playlists are readable by their members.
 //
+// sharedPlaylists/{playlistId}/likes/{shareId}~{bubbleKey}~{uid}
+//   shareId, bubbleKey (zero-based track index or 'note'), uid, displayName,
+//   photoURL, createdAt. One immutable like per signed-in viewer per bubble.
+//   Likes and their small avatar snapshots share the playlist's visibility.
+//
 // Earlier playlists without ownerName/visibility remain valid private legacy
 // playlists, so existing shared lists continue to work. New playlists must use
 // the current schema above.
@@ -292,6 +297,27 @@ service cloud.firestore {
         timestampIsNow(data.createdAt);
     }
 
+    function shareHasBubble(share, key) {
+      let tracks = share.get('tracks', []);
+      return (key == 'note' && share.get('note', '') is string && share.get('note', '').trim().size() > 0) ||
+        (key.matches('^([0-9]|1[01])$') &&
+          ((tracks is list && tracks.size() > int(key) && tracks[int(key)] is map) ||
+           (key == '0' && tracks == [] && share.get('track', null) is map)));
+    }
+
+    function isValidLike(playlistId, likeId, data) {
+      return hasExactKeys(data, ['shareId', 'bubbleKey', 'uid', 'displayName', 'photoURL', 'createdAt']) &&
+        validString(data.shareId, 1, 128) && data.shareId.matches('^[^~/]+$') &&
+        validString(data.bubbleKey, 1, 4) && data.uid == request.auth.uid &&
+        likeId == data.shareId + '~' + data.bubbleKey + '~' + data.uid &&
+        validString(data.displayName, 1, 40) && profileNameMatches(data.displayName) &&
+        validString(data.photoURL, 0, 32768) && (data.photoURL == '' ||
+          data.photoURL == get(/databases/$(database)/documents/avatars/$(data.uid)).data.photoURL) &&
+        timestampIsNow(data.createdAt) &&
+        existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)) &&
+        shareHasBubble(getAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)/shares/$(data.shareId)).data, data.bubbleKey);
+    }
+
     // =============================================================
     // Contributor pictures
     // =============================================================
@@ -439,6 +465,14 @@ service cloud.firestore {
           ) ||
           (canManagePlaylist(playlistId) &&
             !existsAfter(/databases/$(database)/documents/sharedPlaylists/$(playlistId)));
+      }
+
+      match /likes/{likeId} {
+        allow read: if canViewPlaylist(playlistId);
+        allow create: if isAuthenticated() &&
+          request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+          canViewPlaylist(playlistId) && isValidLike(playlistId, likeId, request.resource.data);
+        allow delete: if isOwner(resource.data.uid) && canViewPlaylist(playlistId);
       }
 
       match /shares/{shareId} {

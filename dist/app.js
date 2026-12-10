@@ -35,6 +35,7 @@ import {
 } from "./notifications.js?v=20261210-notification-copy";
 
 import { createAvatar, safeAvatarURL } from "./avatars.js";
+import { watchPlaylistLikes } from "./likes.js?v=20261210-message-likes";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -243,6 +244,28 @@ const playlistSummaryRequests = new Map();
 const playlistSummaries = new Map();
 const playlistOwnerNameRequests = new Map();
 const playlistAvatars = new Map();
+let playlistLikes = null;
+
+function getBubbleLikes(shareId, bubbleKey) {
+  return playlistLikes?.get(shareId, bubbleKey) || [];
+}
+
+async function toggleBubbleLike(shareId, bubbleKey) {
+  if (!state.user) {
+    openGuestAuth();
+    return;
+  }
+  const store = playlistLikes;
+  if (!store || !state.activePlaylist || (!isPublicPlaylist(state.activePlaylist) && !isActivePlaylistMember())) return;
+  const uid = state.user.uid;
+  try {
+    await store.toggle(shareId, bubbleKey, { uid, displayName: state.profile?.displayName || "", photoURL: accountPhotoURL });
+  } catch (error) {
+    if (store !== playlistLikes || state.user?.uid !== uid) return;
+    console.error("Could not save the message like.", error);
+    toast("Couldn’t save your like. Try again.", "error");
+  }
+}
 
 function automaticTheme(now = new Date()) {
   const hour = now.getHours();
@@ -645,8 +668,8 @@ function draftPlaybackKey(track) {
   return `draft:${track.id}`;
 }
 
-function artworkPreviewButton(track, playbackKey, action) {
-  const button = createElement("button", "artwork-preview");
+function playbackButton(track, playbackKey, action, className) {
+  const button = createElement("button", className);
   button.type = "button";
   button.dataset.playbackKey = playbackKey;
   button.dataset.songTitle = track.title;
@@ -654,9 +677,6 @@ function artworkPreviewButton(track, playbackKey, action) {
   button.setAttribute("aria-label", button.dataset.playLabel);
   button.setAttribute("aria-pressed", "false");
   button.addEventListener("click", () => toggleTrackPreview(track, playbackKey));
-  const overlay = createElement("span", "artwork-play-icon");
-  overlay.append(playbackIcon());
-  button.append(image(track.artwork, ""), overlay);
   return button;
 }
 
@@ -674,7 +694,10 @@ function renderSelectedTracks() {
     const copy = createElement("div", "result-copy");
     copy.append(createElement("strong", "", track.title), createElement("span", "", `${track.artist} · ${track.album}`));
 
-    const preview = artworkPreviewButton(track, draftPlaybackKey(track), "Preview");
+    const preview = playbackButton(track, draftPlaybackKey(track), "Preview", "artwork-preview");
+    const overlay = createElement("span", "artwork-play-icon");
+    overlay.append(playbackIcon());
+    preview.append(image(track.artwork, ""), overlay);
 
     const remove = createElement("button", "remove-song", "×");
     remove.type = "button";
@@ -993,7 +1016,7 @@ function updatePlaybackUI() {
   document.documentElement.classList.toggle("is-playing", playing);
   setDiscoParty(playing);
 
-  document.querySelectorAll(".artwork-preview").forEach((button) => {
+  document.querySelectorAll("button[data-playback-key]").forEach((button) => {
     const current = playing && button.dataset.playbackKey === state.currentPlaybackKey;
     button.classList.toggle("is-current", current);
     const icon = button.querySelector(".artwork-play-icon .play-icon");
@@ -1158,11 +1181,85 @@ function setShareActionsExpanded(article, expanded, bubbleIndex = 0) {
   remove.hidden = !expanded;
 }
 
+function paintBubbleLike(bubble, shareId) {
+  const button = bubble.querySelector(".message-like");
+  const likes = getBubbleLikes(shareId, bubble.dataset.bubbleKey);
+  const count = likes.length;
+  bubble.classList.toggle("has-likes", count > 0);
+  button.setAttribute("aria-pressed", String(likes.some(like => like.uid === state.user?.uid)));
+  const summary = count > 3 ? `${count} likes` : likes.map(like => like.displayName).join(", ");
+  button.setAttribute("aria-description", count > 0 && count <= 3 ? `Liked by ${summary}` : summary);
+  button.title = count && count <= 3 ? `Liked by ${summary}` : button.getAttribute("aria-label");
+  button.replaceChildren(createElement("span", "like-heart"));
+  if (count <= 3) {
+    for (const like of likes) button.append(createAvatar(like.displayName, like.photoURL));
+  } else {
+    button.append(createElement("span", "like-count", `${count}×`));
+  }
+  // Keep even a one-character note wide enough for its attached badge.
+  if (count) {
+    const badgeWidth = count <= 3 ? 40 + 19 * count : 44 + String(count).length * 8;
+    bubble.style.setProperty("--like-width", `${badgeWidth}px`);
+  } else {
+    bubble.style.removeProperty("--like-width");
+  }
+}
+
+function addBubbleLike(bubble, shareId, key, label) {
+  bubble.dataset.bubbleKey = key;
+  const button = createElement("button", "message-like");
+  button.type = "button";
+  button.id = `like-${shareId}-${key}`;
+  button.setAttribute("aria-label", label);
+  bubble.append(button);
+  paintBubbleLike(bubble, shareId);
+}
+
+function refreshMessageLikes(shareId) {
+  const container = shareId ? document.getElementById(`share-${shareId}`) : feedList;
+  for (const bubble of container?.querySelectorAll(".message-bubble[data-bubble-key]") || []) {
+    paintBubbleLike(bubble, bubble.closest(".feed-item").dataset.shareId);
+  }
+}
+
+let lastMessageTap = null;
+feedList.addEventListener("mousedown", event => {
+  if (event.detail === 2 && event.target.closest("a, button, .message-bubble")?.matches(".message-bubble")) {
+    event.preventDefault();
+  }
+});
+
 feedList.addEventListener("click", (event) => {
   const target = event.target.closest("a, button, .message-bubble");
-  if (!target?.matches(".share-actions-toggle, .message-bubble")) return;
+  if (!target?.matches(".message-like, .share-actions-toggle, .message-bubble")) {
+    lastMessageTap = null;
+    return;
+  }
   const article = target.closest(".feed-item");
   const previous = feedList.querySelector(".feed-item.is-selected");
+  const bubble = target.closest(".message-bubble");
+  if (bubble) {
+    const button = bubble.querySelector(".message-like");
+    const now = performance.now();
+    const badgeTap = target === button;
+    // iOS can send two ordinary clicks where a mouse sends a click with detail=2.
+    const touch = event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents ||
+      (!event.pointerType && matchMedia("(pointer: coarse)").matches);
+    const repeated = event.detail > 0 && lastMessageTap?.id === button.id && lastMessageTap.badge === badgeTap &&
+      (event.detail === 2 || (touch && now - lastMessageTap.time < 350 &&
+        Math.hypot(event.clientX - lastMessageTap.x, event.clientY - lastMessageTap.y) < 24));
+    lastMessageTap = event.detail === 0 || repeated ? null : {
+      id: button.id, badge: badgeTap, time: now, x: event.clientX, y: event.clientY,
+    };
+    if (badgeTap || repeated) {
+      if (previous) setShareActionsExpanded(previous, false);
+      state.selectedShareAction = null;
+      if (!badgeTap || !repeated) void toggleBubbleLike(article.dataset.shareId, bubble.dataset.bubbleKey);
+      return;
+    }
+  } else {
+    lastMessageTap = null;
+  }
   if (previous) setShareActionsExpanded(previous, false);
   const expanded = article !== previous && article.classList.contains("has-share-actions");
   state.selectedShareAction = null;
@@ -1174,14 +1271,23 @@ feedList.addEventListener("click", (event) => {
   }
 });
 
-function renderShare(share, previousShare) {
-  const tracks = tracksFromShare(share);
-  const note = cleanText(share.note, 280);
-  if (!tracks.length && !note) return null;
+function sameShareSender(share, neighbor) {
+  return typeof share.senderUid === "string" && share.senderUid.trim() !== "" && share.senderUid === neighbor?.senderUid;
+}
 
+function continuationTime(date, previousDate) {
+  if (!date) return "";
+  const time = { hour: "numeric", minute: "2-digit" };
+  if (!previousDate || date.toDateString() !== previousDate.toDateString()) {
+    return date.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", ...time });
+  }
+  if (Math.floor(date.getTime() / 60000) === Math.floor(previousDate.getTime() / 60000)) return "";
+  return date.toLocaleTimeString(undefined, time);
+}
+
+function renderShare({ share, tracks, note }, previousShare, nextShare) {
   const outgoing = state.user && share.senderUid === state.user.uid;
-  const continues = typeof share.senderUid === "string" && share.senderUid.trim() !== ""
-    && share.senderUid === previousShare?.senderUid;
+  const continues = sameShareSender(share, previousShare);
   const authorName = nameWithYou(share.senderName, share.senderUid);
   const article = createElement("article", `feed-item ${outgoing ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
@@ -1193,12 +1299,8 @@ function renderShare(share, previousShare) {
   if (!continues) meta.append(createElement("b", "share-author", authorName));
 
   const date = timestampValue(share.createdAt);
-  const previousDate = timestampValue(previousShare?.createdAt);
-  const differentDay = date && date.toDateString() !== (previousDate ?? new Date()).toDateString();
-  if (!continues || differentDay) {
-    const label = continues
-      ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-      : relativeTime(date);
+  const label = continues ? continuationTime(date, timestampValue(previousShare.createdAt)) : relativeTime(date);
+  if (label) {
     const time = createElement("time", "share-time", label);
     if (date) {
       time.setAttribute("datetime", date.toISOString());
@@ -1226,8 +1328,9 @@ function renderShare(share, previousShare) {
   tracks.forEach((track, index) => {
     const row = createElement("div", "feed-track message-bubble");
     const playbackKey = `share:${share.id}:${index}`;
-    const play = artworkPreviewButton(track, playbackKey, "Play");
-    play.classList.add("play-button");
+    const play = playbackButton(track, playbackKey, "Play", "play-button");
+    const cover = image(track.artwork, "");
+    cover.draggable = false;
 
     const copy = createElement("div", "track-copy");
     copy.append(createElement("h3", "", track.title), createElement("p", "", track.artist));
@@ -1240,12 +1343,21 @@ function renderShare(share, previousShare) {
       link.append(providerIcon(provider));
       providers.append(link);
     });
-    row.append(play, copy, providers);
+    row.append(play, cover, copy, providers);
+    addBubbleLike(row, share.id, String(index), `Like ${track.title} by ${track.artist}`);
     messages.append(row);
   });
-  if (note) messages.append(createElement("p", "note message-bubble", note));
+  if (note) {
+    const message = createElement("p", "note message-bubble", note);
+    addBubbleLike(message, share.id, "note", `Like note from ${authorName}`);
+    messages.append(message);
+  }
   if (meta.childElementCount) article.append(meta);
-  if (!continues) article.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)));
+  // The feed is newest first, so the bottom bubble of the run belongs to its oldest share.
+  if (!sameShareSender(share, nextShare)) {
+    messages.lastElementChild.classList.add("has-tail");
+    article.append(createPlaylistAvatar(share.senderUid, cleanText(share.senderName, 40)));
+  }
   article.append(messages);
   if (article.classList.contains("has-share-actions")) {
     const selection = state.selectedShareAction;
@@ -1257,21 +1369,22 @@ function renderShare(share, previousShare) {
 
 function renderFeed() {
   const focused = document.activeElement;
-  const focusedActionId = focused?.matches(".share-actions-toggle, .delete-share") ? focused.id : "";
+  const focusedActionId = focused?.matches(".message-like, .share-actions-toggle, .delete-share") ? focused.id : "";
   feedList.replaceChildren();
   feedStatus.textContent = "";
-  if (!state.shares.length) {
+  const entries = state.shares.map(share => ({
+    share,
+    tracks: tracksFromShare(share),
+    note: cleanText(share.note, 280),
+  })).filter(entry => entry.tracks.length || entry.note);
+  if (!entries.length) {
     state.selectedShareAction = null;
     feedList.append(createElement("p", "empty-feed", "No songs yet."));
     return;
   }
   const fragment = document.createDocumentFragment();
-  let previousShare = null;
-  state.shares.forEach((share) => {
-    const item = renderShare(share, previousShare);
-    if (!item) return;
-    fragment.append(item);
-    previousShare = share;
+  entries.forEach((entry, index) => {
+    fragment.append(renderShare(entry, entries[index - 1]?.share, entries[index + 1]?.share));
   });
   feedList.append(fragment);
   if (state.selectedShareAction && !feedList.querySelector(".feed-item.is-selected")) state.selectedShareAction = null;
@@ -1685,6 +1798,8 @@ function clearCommunitySubscription() {
 
 function clearPlaylistSubscriptions() {
   clearFeedSubscription();
+  playlistLikes?.close();
+  playlistLikes = null;
   for (const entry of playlistAvatars.values()) entry.unsubscribe();
   playlistAvatars.clear();
   if (state.playlistUnsubscribe) state.playlistUnsubscribe();
@@ -2171,6 +2286,10 @@ async function enterPlaylist(playlist, { updateRoute = true, shareToReveal = "",
   showView("playlist");
   if (motion) motion.focusOnReveal = !shareToReveal;
   renderPlaylistDetails();
+  playlistLikes = watchPlaylistLikes(playlist.id, refreshMessageLikes, error => {
+    console.error("Could not load playlist likes.", error);
+    toast("Couldn’t load likes. Reopen the playlist to try again.", "error");
+  });
   subscribeToActivePlaylist();
   subscribeToPlaylistShares(shareToReveal, motion);
 }
