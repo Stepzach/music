@@ -181,7 +181,6 @@ const confirmDeletePlaylist = $("#confirm-delete-playlist");
 const joinToShare = $("#join-to-share");
 const joinToShareMessage = $("#join-to-share-message");
 const joinPublicPlaylistButton = $("#join-public-playlist");
-const joinPublicPlaylistStatus = $("#join-public-playlist-status");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const routeStatus = $("#route-status");
 const navigationSurfaces = [pageBeforeFloor, playlistFixedActions, $(".top-controls"), $(".dance-footer")];
@@ -811,7 +810,9 @@ shareForm.addEventListener("submit", async (event) => {
     shareStatus.textContent = "Choose a playlist first.";
     return;
   }
-  if (!isActivePlaylistMember()) {
+  const playlist = state.activePlaylist;
+  const needsMembership = !isActivePlaylistMember();
+  if (needsMembership && !isPublicPlaylist(playlist)) {
     shareStatus.textContent = "Join this playlist to share a song.";
     return;
   }
@@ -821,7 +822,8 @@ shareForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  const playlistId = state.activePlaylist.id;
+  if (shareButton.disabled) return;
+  const playlistId = playlist.id;
   const senderUid = state.user.uid;
   const senderName = cleanText(state.profile.displayName, 40) || "someone";
   const tracks = [...state.selectedTracks];
@@ -838,15 +840,22 @@ shareForm.addEventListener("submit", async (event) => {
       if (appleUrl) track.appleUrl = appleUrl;
     }));
     if (state.user?.uid !== senderUid) return;
-    const share = await addDoc(collection(db, "sharedPlaylists", playlistId, "shares"), {
+    const { shareRef, membership } = await postPlaylistShare(playlistId, {
       tracks,
       senderName,
       note,
       senderUid,
       createdAt: serverTimestamp(),
-    });
+    }, needsMembership);
     if (state.user?.uid !== senderUid) return;
-    if (state.activePlaylist?.id !== playlistId || !state.shares.some((item) => item.id === share.id)) {
+    if (membership) {
+      upsertMembership({ ...playlist, ...membership });
+      if (state.activePlaylist?.id === playlistId) {
+        renderPlaylistDetails();
+        renderFeed();
+      }
+    }
+    if (state.activePlaylist?.id !== playlistId || !state.shares.some((item) => item.id === shareRef.id)) {
       loadPlaylistSummary(playlistId, true);
     }
     if (state.activePlaylist?.id !== playlistId) return;
@@ -856,12 +865,37 @@ shareForm.addEventListener("submit", async (event) => {
     clearSearchQuery();
     renderSelectedTracks();
   } catch (error) {
+    if (state.user?.uid !== senderUid || state.activePlaylist?.id !== playlistId) return;
     shareButton.disabled = false;
     shareStatus.textContent = "Couldn’t upload that. Try again.";
     toast("Couldn’t upload that. Try again.", "error");
     console.error(error);
   }
 });
+
+async function postPlaylistShare(playlistId, share, needsMembership) {
+  const shares = collection(db, "sharedPlaylists", playlistId, "shares");
+  if (!needsMembership) return { shareRef: await addDoc(shares, share) };
+
+  // Allocate the share ID once, including when Firestore retries after another tab joins.
+  const shareRef = doc(shares);
+  const playlistRef = doc(db, "sharedPlaylists", playlistId);
+  const memberRef = doc(playlistRef, "members", share.senderUid);
+  const membership = await runTransaction(db, async transaction => {
+    const existing = await transaction.get(memberRef);
+    let member = existing.data();
+    if (!existing.exists()) {
+      const playlist = await transaction.get(playlistRef);
+      if (!playlist.exists() || playlist.data().visibility !== "public") throw new Error("This playlist is no longer public.");
+      const { name, joinCode } = playlist.data();
+      member = newPlaylistMember(share.senderUid, share.senderName, name, joinCode);
+      transaction.set(memberRef, member);
+    }
+    transaction.set(shareRef, share);
+    return member;
+  });
+  return { shareRef, membership };
+}
 
 function trackFromRaw(raw) {
   const value = raw && typeof raw === "object" ? raw : {};
@@ -1457,7 +1491,8 @@ feedList.addEventListener("click", event => {
 });
 
 function sameShareSender(share, neighbor) {
-  return typeof share.senderUid === "string" && share.senderUid.trim() !== "" && share.senderUid === neighbor?.senderUid;
+  return typeof share.senderUid === "string" && share.senderUid.trim() !== "" &&
+    share.senderUid === neighbor?.senderUid && share.exampleSide === neighbor.exampleSide;
 }
 
 function continuationTime(date, previousDate) {
@@ -1504,10 +1539,11 @@ function clearFeedMessages() {
 }
 
 function renderShare({ share, tracks, note }, previousShare, nextShare) {
-  const outgoing = state.user && share.senderUid === state.user.uid;
+  // The curated example conversation has a fixed layout for every viewer.
+  const side = share.exampleSide ?? (state.user && state.user.uid === share.senderUid ? "right" : "left");
   const continues = sameShareSender(share, previousShare);
   const authorName = nameWithYou(share.senderName, share.senderUid);
-  const article = createElement("article", `feed-item ${outgoing ? "is-outgoing" : "is-incoming"}`);
+  const article = createElement("article", `feed-item ${side === "right" ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
   article.dataset.shareId = share.id;
   article.classList.toggle("is-continuation", continues);
@@ -2052,7 +2088,6 @@ function clearPlaylistSubscriptions() {
   clearFeedMessages();
   feedStatus.textContent = "";
   joinToShare.hidden = true;
-  joinPublicPlaylistStatus.textContent = "";
   composer.hidden = false;
   shareContent.hidden = false;
   renamePlaylistStatus.textContent = "";
@@ -2403,13 +2438,13 @@ function renderPlaylistDetails() {
     closeSheet(deletePlaylistDialog, { immediate: true });
     closeSheet(playlistSettingsDialog, { immediate: true });
   }
-  const shouldJoinToShare = isPublic && !isMember;
-  joinToShare.hidden = !shouldJoinToShare;
+  const needsProfile = isPublic && !state.profile;
+  joinToShare.hidden = !needsProfile;
   const joinAction = state.user ? "Finish your profile" : "Log in or sign up";
-  joinToShareMessage.textContent = state.profile ? "Join to share a song" : joinAction + " to join this playlist";
-  joinPublicPlaylistButton.textContent = state.profile ? "Join" : joinAction;
+  joinToShareMessage.textContent = joinAction + " to share a song";
+  joinPublicPlaylistButton.textContent = joinAction;
   composer.hidden = false;
-  shareContent.hidden = shouldJoinToShare;
+  shareContent.hidden = needsProfile || (!isPublic && !isMember);
   if (!playlistSettingsDialog.open) {
     renamePlaylistName.value = cleanText(state.activePlaylist?.playlistName, 60);
   }
@@ -2760,6 +2795,10 @@ async function createSharedPlaylist(name, visibility = "private") {
   throw new Error("Couldn’t find a free code. Try again.");
 }
 
+function newPlaylistMember(userId, displayName, playlistName, inviteCode) {
+  return { userId, displayName, playlistName, role: "member", inviteCode, joinedAt: serverTimestamp() };
+}
+
 async function joinPlaylistWithDetails(playlist) {
   if (!state.user || !state.profile) throw new Error("Sign in first.");
   const playlistId = cleanText(playlist?.id, 128);
@@ -2773,23 +2812,9 @@ async function joinPlaylistWithDetails(playlist) {
     return { ...playlist, id: playlistId, ...existingMembership.data() };
   }
 
-  await setDoc(membershipRef, {
-    userId: state.user.uid,
-    displayName: state.profile.displayName,
-    playlistName,
-    role: "member",
-    inviteCode,
-    joinedAt: serverTimestamp(),
-  });
-  return {
-    ...playlist,
-    id: playlistId,
-    userId: state.user.uid,
-    displayName: state.profile.displayName,
-    playlistName,
-    role: "member",
-    inviteCode,
-  };
+  const membership = newPlaylistMember(state.user.uid, state.profile.displayName, playlistName, inviteCode);
+  await setDoc(membershipRef, membership);
+  return { ...playlist, id: playlistId, ...membership };
 }
 
 async function joinSharedPlaylist(code) {
@@ -2815,33 +2840,6 @@ async function joinSharedPlaylist(code) {
   }
 
   return joinPlaylistWithDetails(playlist);
-}
-
-async function joinActivePublicPlaylist() {
-  if (!state.activePlaylist || !isPublicPlaylist(state.activePlaylist)) return;
-  if (!state.profile) {
-    openAuthPrompt();
-    return;
-  }
-  if (isActivePlaylistMember()) return;
-  const playlist = state.activePlaylist;
-  const user = state.user;
-  joinPublicPlaylistButton.disabled = true;
-  joinPublicPlaylistStatus.textContent = "Joining…";
-  try {
-    const membership = await joinPlaylistWithDetails(playlist);
-    if (state.user !== user) return;
-    upsertMembership(membership);
-    if (state.activePlaylist?.id !== playlist.id) return;
-    state.activePlaylist.role = membership.role || "member";
-    joinPublicPlaylistStatus.textContent = "";
-    renderPlaylistDetails();
-  } catch (error) {
-    console.error(error);
-    joinPublicPlaylistStatus.textContent = readableError(error, error?.message || "Couldn’t join that playlist.");
-  } finally {
-    joinPublicPlaylistButton.disabled = false;
-  }
 }
 
 async function leaveActivePlaylist() {
@@ -3756,9 +3754,7 @@ confirmDeletePlaylist.addEventListener("click", () => {
   void deleteActivePlaylist();
 });
 
-joinPublicPlaylistButton.addEventListener("click", () => {
-  void joinActivePublicPlaylist();
-});
+joinPublicPlaylistButton.addEventListener("click", openAuthPrompt);
 
 window.addEventListener("popstate", () => {
   const sameRoute = currentRouteURL === window.location.href;

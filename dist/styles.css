@@ -69,8 +69,10 @@ html[data-theme="dark"] {
 .member-action-short,
 .playlist-settings-label-long,
 .playlist-settings-label-short,
+.playlist-fields > label > span,
 .share-author,
 .share-time,
+.account-name-group > label,
 .account-edit-name span,
 #playlist-push-status {
   font-family: "Nunito", system-ui, sans-serif;
@@ -1386,7 +1388,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .delete-share::before,
 .delete-share::after {
   grid-area: 1 / 1;
-  width: 17px;
+  width: 15px;
   border-top: 2px solid currentColor;
   border-radius: 1px;
   transform: rotate(45deg);
@@ -2259,12 +2261,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   padding: 0 13px;
   font-size: 14px;
 }
-
-.join-to-share .form-status {
-  margin: 0;
-}
-
-.join-to-share .form-status:empty { display: none; }
 
 html:has(.popup-dialog[open]) { overflow: hidden; }
 

@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&amp;family=Nunito:wght@300&amp;display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261210-detail-font" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-community-sharing" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -119,7 +119,7 @@
                     <input id="playlist-visibility-public" type="radio" name="playlist-visibility" value="public" />
                     <span class="visibility-option-copy">
                       <strong>Public</strong>
-                      <small>Anyone can view. Members can share songs.</small>
+                      <small>Anyone can listen. Sign in to share songs.</small>
                     </span>
                   </label>
                 </fieldset>
@@ -199,9 +199,8 @@
             </div>
 
             <section id="join-to-share" class="join-to-share" aria-live="polite" hidden>
-              <p id="join-to-share-message">Join to share a song</p>
-              <button id="join-public-playlist" class="quiet-button playlist-action" type="button">Join</button>
-              <p id="join-public-playlist-status" class="form-status" aria-live="polite"></p>
+              <p id="join-to-share-message">Log in or sign up to share a song</p>
+              <button id="join-public-playlist" class="quiet-button playlist-action" type="button">Log in or sign up</button>
             </section>
 
             <div id="share-content" class="composer-content">
@@ -488,6 +487,6 @@
 
     <audio id="preview-audio" preload="none"></audio>
     <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./app.js?v=20261210-reaction-roster"></script>
+    <script type="module" src="./app.js?v=20261210-community-sharing"></script>
   </body>
 </html>
