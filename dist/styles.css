@@ -1022,7 +1022,7 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
   --bubble-secondary: #53535d;
   --avatar-size: 34px;
   --same-sender-gap: 4px;
-  --like-overhang: 18px;
+  --like-overhang: 22px;
   display: grid;
   grid-template-columns: var(--avatar-size) minmax(0, 1fr);
   grid-template-areas: ". meta" "avatar messages";
@@ -1135,6 +1135,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .shared-tracks {
   grid-area: messages;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--same-sender-gap);
   min-width: 0;
@@ -1171,9 +1172,9 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   left: 4px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 26px;
-  padding: 1px 5px;
+  gap: 3px;
+  height: 30px;
+  padding: 1px 6px;
   border: 2px solid var(--paper);
   border-radius: 999px;
   background: var(--bubble-fill);
@@ -1189,9 +1190,9 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   pointer-events: none;
 }
 
-.like-heart { line-height: 1; font-size: 15px; }
+.like-heart { line-height: 1; font-size: 17px; }
 .like-heart::before { content: "❤️"; }
-.message-like .avatar { --avatar-size: 17px; }
+.message-like .avatar { --avatar-size: 19px; }
 .like-count { font-size: 13px; font-weight: 600; }
 
 /* Only the bubble beside the sender's avatar has a pointed corner. */
@@ -1223,7 +1224,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 .feed-track > .cover {
   width: var(--feed-cover-size);
   height: var(--feed-cover-size);
-  border-radius: 12px;
+  border-radius: 6px;
 }
 
 .feed-track .track-copy { margin-left: 11px; }
@@ -1255,13 +1256,39 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   clip-path: none;
 }
 
-.track-copy h3 {
-  overflow: visible;
+.track-copy .feed-title {
+  overflow: hidden;
+  overflow: clip;
   font-size: 16px;
   line-height: 1.2;
   text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+.feed-title > span {
+  display: block;
+  width: max-content;
+}
+
+@keyframes feed-title-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--title-end)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feed-title.is-overflowing.is-in-view:not(:focus-visible) > span {
+    animation: feed-title-scroll var(--title-time) 1s linear infinite alternate;
+    /* Hold for 750ms on either side of each turnaround, independent of title length. */
+    animation-timing-function: linear(0, 0 var(--title-hold), 1 calc(100% - var(--title-hold)), 1);
+  }
+}
+
+.track-copy .feed-title:focus-visible {
+  overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-copy .feed-title.is-overflowing { overflow-x: auto; }
 }
 
 .track-copy p {
@@ -2186,7 +2213,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   justify-items: center;
   gap: 9px;
   margin: 0;
-  padding: 4px 17px 16px;
+  padding: 4px 17px var(--banner-inset);
   text-align: center;
 }
 
@@ -2204,6 +2231,8 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 .join-to-share .form-status {
   margin: 0;
 }
+
+.join-to-share .form-status:empty { display: none; }
 
 html:has(.popup-dialog[open]) { overflow: hidden; }
 

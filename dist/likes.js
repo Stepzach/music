@@ -131,6 +131,9 @@ export function watchPlaylistLikes(playlistId, onChange, onError) {
 
   return {
     get,
+    add(shareId, bubbleKey, person) {
+      return change(shareId, bubbleKey, person, true);
+    },
     toggle(shareId, bubbleKey, person) {
       return change(shareId, bubbleKey, person);
     },

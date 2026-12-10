@@ -36,7 +36,7 @@ import {
 
 import { closeSheet, isSheetOpen, openSheet } from "./sheets.js";
 import { createAvatar, safeAvatarURL } from "./avatars.js";
-import { watchPlaylistLikes } from "./likes.js?v=20261210-like-details";
+import { watchPlaylistLikes } from "./likes.js?v=20261210-reaction-taps";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -254,8 +254,8 @@ function getBubbleLikes(shareId, bubbleKey) {
   return playlistLikes?.get(shareId, bubbleKey) || [];
 }
 
-function toggleBubbleLike(shareId, bubbleKey) {
-  return updateBubbleLike(shareId, bubbleKey, "toggle");
+function addBubbleLikeForViewer(shareId, bubbleKey) {
+  return updateBubbleLike(shareId, bubbleKey, "add");
 }
 
 function removeBubbleLike(shareId, bubbleKey) {
@@ -980,9 +980,7 @@ function providerUrl(track, provider) {
 }
 
 function canDeleteShare(share) {
-  if (!state.user || !state.activePlaylist) return false;
-  if (isActivePlaylistOwner()) return true;
-  return isActivePlaylistMember() && cleanText(share.senderUid, 128) === state.user.uid;
+  return isActivePlaylistMember() && share.senderUid === state.user.uid;
 }
 
 async function deleteShare(share, button) {
@@ -1211,15 +1209,13 @@ function paintBubbleLike(bubble, shareId) {
   const summary = count > 3 ? `${count} likes` : likes.map(like => like.displayName).join(", ");
   button.setAttribute("aria-description", count > 0 && count <= 3 ? `Liked by ${summary}` : summary);
   button.title = count && count <= 3 ? `Liked by ${summary}` : button.getAttribute("aria-label");
-  if (count <= 3) {
-    button.replaceChildren(createElement("span", "like-heart"));
-    for (const like of likes) button.append(createAvatar(like.displayName, like.photoURL));
-  } else {
-    button.replaceChildren(createElement("span", "like-count", `${count}×`));
-  }
+  const people = count <= 3
+    ? likes.map(like => createAvatar(like.displayName, like.photoURL))
+    : [createElement("span", "like-count", `${count}×`)];
+  button.replaceChildren(...people, createElement("span", "like-heart"));
   // Keep even a one-character note wide enough for its attached badge.
   if (count) {
-    const badgeWidth = count <= 3 ? 40 + 19 * count : 28 + String(count).length * 8;
+    const badgeWidth = count <= 3 ? 44 + 22 * count : 52 + String(count).length * 9;
     bubble.style.setProperty("--like-width", `${badgeWidth}px`);
   } else {
     bubble.style.removeProperty("--like-width");
@@ -1295,57 +1291,117 @@ removeOwnLike.addEventListener("click", () => {
   closeOwnLikeDialog();
 });
 
+const doubleTapInterval = 450;
+const tapSlop = 24;
+let activeMessagePress = null;
 let lastMessageTap = null;
-feedList.addEventListener("mousedown", event => {
-  if (event.detail === 2 && event.target.closest("a, button, .message-bubble")?.matches(".message-bubble")) {
-    event.preventDefault();
+
+function clearShareActions() {
+  const previous = feedList.querySelector(".feed-item.is-selected");
+  if (previous) setShareActionsExpanded(previous, false);
+  state.selectedShareAction = null;
+  return previous;
+}
+
+function toggleShareActions(article, bubble) {
+  if (clearShareActions() === article || !article.classList.contains("has-share-actions")) return;
+  const bubbles = Array.from(article.querySelectorAll(".message-bubble"));
+  const bubbleIndex = Math.max(0, bubbles.indexOf(bubble));
+  state.selectedShareAction = { shareId: article.dataset.shareId, bubbleIndex };
+  setShareActionsExpanded(article, true, bubbleIndex);
+}
+
+function messageSurface(target) {
+  // Playback, provider links, reactions, and delete have their own actions.
+  const surface = target.closest("a, button, .message-bubble");
+  return surface?.matches(".message-bubble") ? surface : null;
+}
+
+function likeMessageSurface(bubble) {
+  clearShareActions();
+  const { shareId } = bubble.closest(".feed-item").dataset;
+  const { bubbleKey } = bubble.dataset;
+  if (!getBubbleLikes(shareId, bubbleKey).some(like => like.uid === state.user?.uid)) {
+    void addBubbleLikeForViewer(shareId, bubbleKey);
+  }
+}
+
+feedList.addEventListener("pointerdown", event => {
+  const bubble = messageSurface(event.target);
+  if (!event.isPrimary || event.button !== 0 || !bubble) {
+    activeMessagePress = lastMessageTap = null;
+    return;
+  }
+  activeMessagePress = {
+    id: event.pointerId, bubble, x: event.clientX, y: event.clientY, time: event.timeStamp,
+  };
+});
+
+feedList.addEventListener("pointercancel", () => {
+  activeMessagePress = lastMessageTap = null;
+});
+
+feedList.addEventListener("pointermove", event => {
+  const press = activeMessagePress;
+  if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > tapSlop) {
+    activeMessagePress = lastMessageTap = null;
   }
 });
 
-feedList.addEventListener("click", (event) => {
-  const target = event.target.closest("a, button, .message-bubble");
-  if (!target?.matches(".message-like, .share-actions-toggle, .message-bubble")) {
+feedList.addEventListener("pointerup", event => {
+  const press = activeMessagePress;
+  activeMessagePress = null;
+  const bubble = messageSurface(event.target);
+  if (!press || press.id !== event.pointerId || !bubble || bubble !== press.bubble ||
+      event.timeStamp - press.time > doubleTapInterval ||
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > tapSlop) {
     lastMessageTap = null;
     return;
   }
-  const article = target.closest(".feed-item");
-  const previous = feedList.querySelector(".feed-item.is-selected");
-  const bubble = target.closest(".message-bubble");
-  if (bubble) {
-    const button = bubble.querySelector(".message-like");
-    const now = performance.now();
-    const badgeTap = target === button;
-    // iOS can send two ordinary clicks where a mouse sends a click with detail=2.
-    const touch = event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents ||
-      (!event.pointerType && matchMedia("(pointer: coarse)").matches);
-    const repeated = event.detail > 0 && lastMessageTap?.id === button.id && lastMessageTap.badge === badgeTap &&
-      (event.detail === 2 || (touch && now - lastMessageTap.time < 350 &&
-        Math.hypot(event.clientX - lastMessageTap.x, event.clientY - lastMessageTap.y) < 24));
-    lastMessageTap = event.detail === 0 || repeated ? null : {
-      id: button.id, badge: badgeTap, time: now, x: event.clientX, y: event.clientY,
-    };
-    if (badgeTap || repeated) {
-      if (previous) setShareActionsExpanded(previous, false);
-      state.selectedShareAction = null;
-      const { shareId } = article.dataset;
-      const { bubbleKey } = bubble.dataset;
-      if (badgeTap && repeated) return;
-      const ownLike = badgeTap && getBubbleLikes(shareId, bubbleKey).find(like => like.uid === state.user?.uid);
-      if (ownLike) showOwnLikeDialog(button, shareId, bubbleKey, ownLike);
-      else void toggleBubbleLike(shareId, bubbleKey);
-      return;
-    }
-  } else {
+  const article = bubble.closest(".feed-item");
+  const { shareId } = article.dataset;
+  const { bubbleKey } = bubble.dataset;
+  const previous = lastMessageTap;
+  // Native touch releases still arrive when a browser omits a compatibility
+  // click. Match stable message IDs in case a feed snapshot replaced its DOM.
+  if (previous?.shareId === shareId && previous.bubbleKey === bubbleKey &&
+      previous.pointerType === event.pointerType && event.timeStamp - previous.time <= doubleTapInterval &&
+      Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= tapSlop) {
     lastMessageTap = null;
+    likeMessageSurface(bubble);
+    return;
   }
-  if (previous) setShareActionsExpanded(previous, false);
-  const expanded = article !== previous && article.classList.contains("has-share-actions");
-  state.selectedShareAction = null;
-  if (expanded) {
-    const bubbles = Array.from(article.querySelectorAll(".message-bubble"));
-    const bubbleIndex = Math.max(0, bubbles.indexOf(target));
-    state.selectedShareAction = { shareId: article.dataset.shareId, bubbleIndex };
-    setShareActionsExpanded(article, true, bubbleIndex);
+  lastMessageTap = { shareId, bubbleKey, pointerType: event.pointerType, time: event.timeStamp, x: event.clientX, y: event.clientY };
+  toggleShareActions(article, bubble);
+});
+
+// Respect the native mouse double-click speed, including accessibility settings.
+feedList.addEventListener("dblclick", event => {
+  const bubble = messageSurface(event.target);
+  if (event.button === 0 && bubble) {
+    lastMessageTap = null;
+    likeMessageSurface(bubble);
+  }
+});
+
+feedList.addEventListener("mousedown", event => {
+  if (event.detail === 2 && messageSurface(event.target)) event.preventDefault();
+});
+
+feedList.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const article = button.closest(".feed-item");
+  if (button.matches(".share-actions-toggle")) {
+    toggleShareActions(article, null);
+  } else if (button.matches(".message-like")) {
+    const bubble = button.closest(".message-bubble");
+    const { shareId } = article.dataset;
+    const { bubbleKey } = bubble.dataset;
+    clearShareActions();
+    const ownLike = getBubbleLikes(shareId, bubbleKey).find(like => like.uid === state.user?.uid);
+    if (ownLike) showOwnLikeDialog(button, shareId, bubbleKey, ownLike);
+    else void addBubbleLikeForViewer(shareId, bubbleKey);
   }
 });
 
@@ -1361,6 +1417,39 @@ function continuationTime(date, previousDate) {
   }
   if (Math.floor(date.getTime() / 60000) === Math.floor(previousDate.getTime() / 60000)) return "";
   return date.toLocaleTimeString(undefined, time);
+}
+
+// Measure both the title slot and its text. Either can resize independently
+// when the viewport changes or a web font finishes loading.
+const feedTitleSizes = new ResizeObserver(entries => {
+  const titles = new Set(entries.map(({ target }) => target.closest(".feed-title")));
+  for (const title of titles) {
+    const width = title.getBoundingClientRect().width;
+    const overflow = title.firstElementChild.getBoundingClientRect().width - width;
+    const scrolls = width > 0 && overflow > 0.5;
+    title.classList.toggle("is-overflowing", scrolls);
+    if (scrolls) {
+      const duration = Math.max(1, overflow / 32) + 1.5;
+      title.tabIndex = 0;
+      title.style.setProperty("--title-end", `-${Math.ceil(overflow)}px`);
+      title.style.setProperty("--title-time", `${duration}s`);
+      title.style.setProperty("--title-hold", `${75 / duration}%`);
+    } else {
+      title.removeAttribute("tabindex");
+    }
+  }
+});
+
+const visibleFeedTitles = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    target.classList.toggle("is-in-view", isIntersecting);
+  }
+});
+
+function clearFeedMessages() {
+  visibleFeedTitles.disconnect();
+  feedTitleSizes.disconnect();
+  feedList.replaceChildren();
 }
 
 function renderShare({ share, tracks, note }, previousShare, nextShare) {
@@ -1411,7 +1500,14 @@ function renderShare({ share, tracks, note }, previousShare, nextShare) {
     cover.draggable = false;
 
     const copy = createElement("div", "track-copy");
-    copy.append(createElement("h3", "", track.title), createElement("p", "", track.artist));
+    const title = createElement("h3", "feed-title");
+    title.title = track.title;
+    const titleText = createElement("span", "", track.title);
+    title.append(titleText);
+    copy.append(title, createElement("p", "", track.artist));
+    visibleFeedTitles.observe(title);
+    feedTitleSizes.observe(title);
+    feedTitleSizes.observe(titleText);
 
     const providers = createElement("span", "provider-set");
     ["Spotify", "Apple Music"].forEach((provider) => {
@@ -1448,7 +1544,7 @@ function renderShare({ share, tracks, note }, previousShare, nextShare) {
 function renderFeed() {
   const focused = document.activeElement;
   const focusedActionId = focused?.matches(".message-like, .share-actions-toggle, .delete-share") ? focused.id : "";
-  feedList.replaceChildren();
+  clearFeedMessages();
   feedStatus.textContent = "";
   const entries = state.shares.map(share => ({
     share,
@@ -1878,6 +1974,7 @@ function clearCommunitySubscription() {
 }
 
 function clearPlaylistSubscriptions() {
+  activeMessagePress = lastMessageTap = null;
   closeOwnLikeDialog(false);
   clearFeedSubscription();
   playlistLikes?.close();
@@ -1887,7 +1984,7 @@ function clearPlaylistSubscriptions() {
   if (state.playlistUnsubscribe) state.playlistUnsubscribe();
   state.playlistUnsubscribe = null;
   state.shares = [];
-  feedList.replaceChildren();
+  clearFeedMessages();
   feedStatus.textContent = "";
   joinToShare.hidden = true;
   joinPublicPlaylistStatus.textContent = "";
