@@ -1647,11 +1647,16 @@ html[data-theme="dark"] .feed-item.is-outgoing {
   overflow: hidden;
 }
 
-.playlist-groups { display: grid; gap: 33px; }
+.playlist-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 33px;
+}
 
 .playlist-section { min-width: 0; }
 
-.playlist-section-heading { margin-bottom: 12px; }
+.playlist-section-heading { min-height: 30px; margin-bottom: 12px; }
 
 .playlist-section-heading h2 {
   font-size: clamp(1.35rem, 2.7vw, 1.6rem);
