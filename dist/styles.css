@@ -70,6 +70,8 @@ html[data-theme="dark"] {
 .playlist-settings-label-long,
 .playlist-settings-label-short,
 .playlist-fields > label > span,
+.settings-form label > span,
+.appearance-dancers legend,
 .invite-label,
 .share-author,
 .share-time,
@@ -726,11 +728,8 @@ h2 {
 }
 
 .search-icon {
+  flex: none;
   color: var(--muted);
-  font-family: inherit;
-  font-size: 24px;
-  line-height: 1;
-  transform: rotate(-20deg) translateY(-1px);
 }
 
 .search-field input {
@@ -2176,6 +2175,7 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   align-items: center;
   gap: 12px;
   margin-inline-start: auto;
+  font-size: 13px;
 }
 
 .invite-people,
@@ -2186,6 +2186,12 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 
 .member-action-short,
 .playlist-settings-label-short { display: none; }
+
+.invite-people,
+.playlist-settings-trigger {
+  font-size: inherit;
+  line-height: 1;
+}
 
 .invite-people {
   display: inline-flex;
@@ -2198,8 +2204,6 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
   color: var(--muted);
   cursor: pointer;
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1;
   text-decoration: none;
   white-space: nowrap;
   transition: color .16s ease, opacity .16s ease;
@@ -2803,10 +2807,10 @@ button.reaction-row:hover { background: color-mix(in srgb, var(--line) 65%, var(
     width: 56px;
     border-radius: 10px;
   }
-  .playlist-actions { gap: 6px; }
-  .invite-people { min-height: 29px; font-size: 12px; }
+  .playlist-actions { gap: 6px; font-size: 12px; }
+  .invite-people { min-height: 29px; }
   .leave-playlist { width: 29px; min-height: 29px; }
-  .playlist-settings-trigger { gap: 4px; font-size: 12px; }
+  .playlist-settings-trigger { gap: 4px; }
   .member-action-long { display: none; }
   .member-action-short { display: inline; }
   .playlist-settings-label-long { display: none; }

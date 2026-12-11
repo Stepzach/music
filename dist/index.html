@@ -38,7 +38,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&amp;family=Nunito:wght@300;400&amp;display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="./styles.css?v=20261211-example-spacing" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-search-and-labels" />
   </head>
   <body>
     <a class="skip-link" href="#app-root">Skip to the app</a>
@@ -187,7 +187,7 @@
                   <span class="member-action-long">Invite friends</span>
                   <span class="member-action-short">Invite</span>
                 </button>
-                <button id="open-playlist-settings" class="text-action compact playlist-settings-trigger" type="button" hidden>
+                <button id="open-playlist-settings" class="text-action playlist-settings-trigger" type="button" hidden>
                   <i class="fa-solid fa-pen" aria-hidden="true"></i>
                   <span class="playlist-settings-label-long">Edit playlist</span>
                   <span class="playlist-settings-label-short">Edit</span>
@@ -207,7 +207,10 @@
               <div class="song-picker">
                 <div class="search-field">
                   <label class="visually-hidden" for="song-search">Search songs</label>
-                  <span class="search-icon" aria-hidden="true">⌕</span>
+                  <svg class="search-icon" aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="10" cy="10" r="7" />
+                    <path d="m15 15 6 6" />
+                  </svg>
                   <input id="song-search" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Search a song or artist" aria-controls="search-results" />
                 </div>
                 <div id="search-status" class="search-status" aria-live="polite"></div>
@@ -323,8 +326,8 @@
                   <div class="masthead-tile-rows"><span></span><span></span><span></span><span></span></div>
                 </div>
                 <div class="appearance-colors">
-                  <label><span>Top color</span><input id="appearance-top-hue" type="range" min="0" max="359" step="1" /></label>
-                  <label><span>Bottom color</span><input id="appearance-bottom-hue" type="range" min="0" max="359" step="1" /></label>
+                  <label><span>Top colour</span><input id="appearance-top-hue" type="range" min="0" max="359" step="1" /></label>
+                  <label><span>Bottom colour</span><input id="appearance-bottom-hue" type="range" min="0" max="359" step="1" /></label>
                 </div>
                 <fieldset class="appearance-dancers">
                   <legend>Dancers</legend>
