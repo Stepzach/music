@@ -4,6 +4,7 @@
   --quiet-control: #f1f1ee;
   --quiet-control-hover: #e9e9e5;
   --quiet-control-border: #d8d8d3;
+  --private-label: #245d9f;
   --control: #deddd6;
   --outgoing-fill: #88bdf1;
   --outgoing-ink: #0d1726;
@@ -16,6 +17,8 @@
   --muted: #686863;
   --line: #e7e6df;
   --tint: #f5f5f3;
+  --playlist-card-fill: #f7f7f6;
+  --playlist-card-hover: var(--quiet-control);
   --like-red: #bc2037;
   --violet: #7560d8;
   --surface: #fff;
@@ -43,6 +46,9 @@ html[data-theme="dark"] {
   --muted: #b8b4b0;
   --line: #37373c;
   --tint: #202024;
+  --playlist-card-fill: var(--surface);
+  --playlist-card-hover: var(--tint);
+  --private-label: #88bdf1;
   --like-red: #ff737b;
   --violet: #aa95ff;
   --surface: #1b1b20;
@@ -1752,29 +1758,22 @@ html[data-theme="dark"] .community-filter[aria-pressed="false"] { color: #50504c
 }
 
 .playlist-card {
-  --card-padding-y: 10px;
-  --card-padding-x: 12px;
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   width: 100%;
   align-items: center;
   gap: 13px;
-  padding: var(--card-padding-y) var(--card-padding-x);
-  border: 1px solid var(--line);
+  padding: 11px 13px;
+  border: 0;
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--playlist-card-fill);
   color: var(--ink);
   cursor: pointer;
   text-align: left;
   transition: background .16s ease, transform .16s ease;
 }
 
-html[data-theme="dark"] .playlist-card,
-.playlist-card:hover {
-  border: 0;
-  padding: calc(var(--card-padding-y) + 1px) calc(var(--card-padding-x) + 1px);
-}
-.playlist-card:hover { background: var(--tint); }
+.playlist-card:hover { background: var(--playlist-card-hover); }
 .playlist-card:active { transform: scale(.995); }
 
 .playlist-card-copy {
@@ -1838,8 +1837,9 @@ html[data-theme="dark"] .playlist-card,
   content: "·";
 }
 
-.playlist-card-meta .playlist-visibility-label {
-  color: var(--ink);
+.playlist-card-meta .playlist-visibility-label,
+.visibility-option-copy .playlist-visibility-label {
+  color: var(--private-label);
 }
 
 .home-actions {
@@ -2831,8 +2831,7 @@ html[data-theme="dark"] .account-photo-edit { border: 0; }
   }
 
   .playlist-card {
-    --card-padding-y: 9px;
-    --card-padding-x: 10px;
+    padding: 10px 11px;
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 10px;
   }
