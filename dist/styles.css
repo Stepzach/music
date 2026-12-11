@@ -70,6 +70,7 @@ html[data-theme="dark"] {
 .playlist-settings-label-long,
 .playlist-settings-label-short,
 .playlist-fields > label > span,
+.invite-label,
 .share-author,
 .share-time,
 .account-name-group > label,
@@ -1114,7 +1115,7 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 }
 
 .is-outgoing .share-meta { justify-content: flex-end; }
-.share-author { overflow-wrap: anywhere; }
+.share-author { overflow-wrap: anywhere; font-weight: 400; }
 .share-time { white-space: nowrap; }
 
 .avatar {
