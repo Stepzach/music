@@ -1546,6 +1546,7 @@ function renderShare({ share, tracks, note }, previousShare, nextShare) {
   const article = createElement("article", `feed-item ${side === "right" ? "is-outgoing" : "is-incoming"}`);
   article.id = `share-${share.id}`;
   article.dataset.shareId = share.id;
+  if (share.exampleSide) article.dataset.exampleSide = share.exampleSide;
   article.classList.toggle("is-continuation", continues);
   article.setAttribute("aria-label", `Share from ${authorName}`);
 

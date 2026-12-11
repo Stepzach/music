@@ -1047,6 +1047,15 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
 .feed-item + .feed-item { margin-top: clamp(20px, 3vw, 30px); }
 .feed-item.is-continuation { margin-top: var(--same-sender-gap); }
 
+@media (min-width: 841px) {
+  .feed-item[data-example-side] { width: calc(50% - 8px); }
+
+  [data-example-side="left"] + [data-example-side="right"],
+  [data-example-side="right"] + [data-example-side="left"] {
+    margin-top: -32px;
+  }
+}
+
 .feed-item.is-outgoing {
   --bubble-fill: var(--outgoing-fill);
   --bubble-text: var(--outgoing-ink);
