@@ -1046,15 +1046,6 @@ input::placeholder { color: var(--placeholder); opacity: 1; }
 .feed-item + .feed-item { margin-top: clamp(20px, 3vw, 30px); }
 .feed-item.is-continuation { margin-top: var(--same-sender-gap); }
 
-@media (min-width: 841px) {
-  .feed-item[data-example-side] { width: calc(50% - 8px); }
-
-  [data-example-side="left"] + [data-example-side="right"],
-  [data-example-side="right"] + [data-example-side="left"] {
-    margin-top: -32px;
-  }
-}
-
 .feed-item.is-outgoing {
   --bubble-fill: var(--outgoing-fill);
   --bubble-text: var(--outgoing-ink);
@@ -1101,6 +1092,23 @@ html[data-theme="dark"] .feed-item.is-outgoing {
 
 .has-share-actions .message-bubble {
   max-width: calc(100% - var(--action-space));
+}
+
+@media (min-width: 841px) {
+  .feed-list { --side-overlap: 32px; }
+  .feed-item { width: calc(50% - 8px); }
+
+  .is-incoming + .is-outgoing,
+  .is-outgoing + .is-incoming {
+    margin-top: calc(0px - var(--side-overlap));
+  }
+
+  /* Leave clearance between posts that return to the same side around a short note. */
+  .is-incoming + .is-outgoing:has(+ .is-incoming),
+  .is-outgoing + .is-incoming:has(+ .is-outgoing) {
+    min-height: calc(2 * var(--side-overlap) + 8px);
+    align-content: start;
+  }
 }
 
 .share-actions-toggle:not(.keyboard-navigation :focus-visible) {
